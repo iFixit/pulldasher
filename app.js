@@ -12,7 +12,7 @@ import { createRefreshAll } from './lib/refresh-all.js';
 import { createPacer } from './lib/pacer.js';
 import mainController from './controllers/main.js';
 import hooksController from './controllers/githubHooks.js';
-import { useBodyParsers } from './lib/body-parsers.js';
+import { redactUrl, useBodyParsers } from './lib/body-parsers.js';
 import statsController from './controllers/stats.js';
 import userNamesController from './controllers/user-names.js';
 import projectsController from './controllers/projects.js';
@@ -64,7 +64,9 @@ app.set('view engine', 'html');
  * Middleware
  */
 app.use('/public', express.static(__dirname + '/public'));
-useBodyParsers(app, config.github.hook_secret);
+useBodyParsers(app, config.github.hook_secret, {
+   allowQuerySecret: config.github.allowQuerySecret === true,
+});
 app.use(
    expressSession({
       secret: config.session.secret,
@@ -76,7 +78,8 @@ app.use(authManager.passport.initialize());
 app.use(authManager.passport.session());
 
 app.use(function (req, res, next) {
-   reqLogger('%s %s', req.method, req.url);
+   // the legacy webhook URL carries the secret in its query
+   reqLogger('%s %s', req.method, redactUrl(req.url));
    next();
 });
 
