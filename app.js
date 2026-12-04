@@ -12,7 +12,8 @@ import { createRefreshAll } from './lib/refresh-all.js';
 import { createPacer } from './lib/pacer.js';
 import mainController from './controllers/main.js';
 import hooksController from './controllers/githubHooks.js';
-import { useBodyParsers } from './lib/body-parsers.js';
+import { redactUrl, useBodyParsers } from './lib/body-parsers.js';
+import { mayRefresh } from './lib/refresh-guard.js';
 import statsController from './controllers/stats.js';
 import userNamesController from './controllers/user-names.js';
 import projectsController from './controllers/projects.js';
@@ -64,7 +65,9 @@ app.set('view engine', 'html');
  * Middleware
  */
 app.use('/public', express.static(__dirname + '/public'));
-useBodyParsers(app, config.github.hook_secret);
+useBodyParsers(app, config.github.hook_secret, {
+   allowQuerySecret: config.github.allowQuerySecret === true,
+});
 app.use(
    expressSession({
       secret: config.session.secret,
@@ -76,7 +79,8 @@ app.use(authManager.passport.initialize());
 app.use(authManager.passport.session());
 
 app.use(function (req, res, next) {
-   reqLogger('%s %s', req.method, req.url);
+   // the legacy webhook URL carries the secret in its query
+   reqLogger('%s %s', req.method, redactUrl(req.url));
    next();
 });
 
@@ -289,14 +293,16 @@ io.on('connection', function (socket) {
    });
 
    socket.on('refresh', function (repo, number) {
-      refresh.pull(repo, number).catch(function (err) {
-         console.error(
-            'Socket "refresh" failed for %s#%s: %s',
-            repo,
-            number,
-            (err && err.message) || err
-         );
-      });
+      mayRefresh(socket, repo, number, config.repos, (r, n) => dbManager.hasPull(r, n))
+         .then(allowed => allowed && refresh.pull(repo, number))
+         .catch(function (err) {
+            console.error(
+               'Socket "refresh" failed for %s#%s: %s',
+               repo,
+               number,
+               (err && err.message) || err
+            );
+         });
    });
 
    // GitHub's requested_reviewers is now the only claim state (see

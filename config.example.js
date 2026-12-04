@@ -36,8 +36,9 @@ module.exports = {
    // 3. A GitHub webhook on the repo you want to monitor (Settings (on the
    //    repo) > Webhooks > Add webhook)
    //   - The Payload URL should be the externally-visible URL of the Pulldasher
-   //     instance with '/hooks/main' appended and a GET param named `secret`
-   //     containing the secret from `hook_secret` below.
+   //     instance with '/hooks/main' appended. Do NOT put the secret in the URL.
+   //   - Set the webhook's Secret field to `hook_secret` below. GitHub then
+   //     signs every delivery (X-Hub-Signature-256), which Pulldasher verifies.
    //   - Content type should be `application/x-www-form-urlencoded`
    //   - Choose to be sent individual events, and then check the Issue comments,
    //     Issues, Pull requests, Pull request reviews, Pull request review
@@ -57,7 +58,12 @@ module.exports = {
       bulkReserve: 1000,
       // This will need to be the same secret you use on the Webhooks page for
       // the repo Pulldasher is going to monitor.
-      hook_secret: "some random string to use (?secret=oxwm5gks) to 'secure' github hook handlers",
+      hook_secret: 'a long random string, also entered as the Secret on the GitHub webhook',
+      // TEMPORARY migration fallback: also accept webhooks authenticated by
+      // `?secret=<hook_secret>` in the URL (the old scheme) when they carry no
+      // signature. Leave false; enable only while moving webhooks to signed
+      // deliveries, then set back to false.
+      allowQuerySecret: false,
       // Limit access to specific users or teams.
       requireOrg: 'Limit access to users belonging to this github organization',
       requireTeam:
