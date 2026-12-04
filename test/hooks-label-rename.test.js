@@ -27,7 +27,7 @@ function fakeDb(answers = {}) {
 
 function send(event, body) {
    const req = {
-      query: { secret: 'test-hook-secret' },
+      hookVerified: true, // set by lib/body-parsers.js once the signature checks out
       headers: { 'content-type': 'application/json' },
       body,
       get: () => event,
