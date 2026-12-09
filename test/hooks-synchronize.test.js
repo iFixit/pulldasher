@@ -30,7 +30,7 @@ async function push(t, getCommit, before = 'a') {
       },
    };
    const req = {
-      query: { secret: 'test-hook-secret' },
+      hookVerified: true, // set by lib/body-parsers.js once the signature checks out
       headers: { 'content-type': 'application/json' },
       body,
       get: () => 'pull_request',
