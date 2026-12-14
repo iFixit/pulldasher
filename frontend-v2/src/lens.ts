@@ -1,4 +1,12 @@
-export type Lens = 'review' | 'mine' | 'team' | 'projects' | 'classic' | 'ci' | 'stats';
+export type Lens =
+   | 'review'
+   | 'mine'
+   | 'team'
+   | 'projects'
+   | 'classic'
+   | 'ci'
+   | 'merged'
+   | 'stats';
 
 /** The Projects tab's default date range. It lives here, not in
  * model/projectData.ts, so app.tsx can read and write the URL without
@@ -96,6 +104,7 @@ export const LENS_LABELS: Record<Lens, string> = {
    projects: 'Projects',
    classic: 'Classic',
    ci: 'CI',
+   merged: 'Merged',
    stats: 'Stats',
 };
 

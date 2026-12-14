@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import {
+   DEFAULT_MERGED_NAV,
+   deployLine,
+   mergedQuery,
+   mergedDays,
+   readMergedNav,
+   stageMark,
+   writeMergedNav,
+   type MergedPull,
+} from './merged';
+
+const NOW = Date.parse('2026-12-14T20:00:00Z') / 1000;
+const DAY = 86400;
+
+const pull = (over: Partial<MergedPull> = {}): MergedPull => ({
+   id: 'iFixit/ifixit#1',
+   repo: 'iFixit/ifixit',
+   number: 1,
+   title: 'A pull',
+   body: '',
+   url: 'https://github.com/iFixit/ifixit/pull/1',
+   author: 'alice',
+   base: 'master',
+   labels: [],
+   project: null,
+   additions: 1,
+   deletions: 1,
+   created_at: '2026-12-10T00:00:00Z',
+   merged_at: new Date((NOW - 3600) * 1000).toISOString(),
+   stage: null,
+   ...over,
+});
+
+describe('merged nav in the URL', () => {
+   it('round-trips every field and omits the defaults', () => {
+      const nav = {
+         q: 'header search',
+         repo: 'iFixit/ifixit',
+         author: 'alice',
+         label: 'bug',
+         project: 'perf',
+         since: '2026-12-01',
+         until: '2026-12-14',
+      };
+      const p = new URLSearchParams();
+      writeMergedNav(p, nav);
+      expect(readMergedNav(new URLSearchParams(p.toString()))).toEqual(nav);
+
+      const empty = new URLSearchParams();
+      writeMergedNav(empty, DEFAULT_MERGED_NAV);
+      expect(empty.toString()).toBe('');
+   });
+
+   it('drops a day that is not one', () => {
+      expect(readMergedNav(new URLSearchParams('msince=yesterday')).since).toBe('');
+   });
+
+   it('builds the API query with only what is set', () => {
+      expect(mergedQuery({ ...DEFAULT_MERGED_NAV, q: 'x', repo: 'a/b' }, 2)).toBe(
+         'q=x&repo=a%2Fb&page=2'
+      );
+      expect(mergedQuery(DEFAULT_MERGED_NAV, 1)).toBe('page=1');
+   });
+});
+
+describe('stageMark', () => {
+   it('says waiting in slate, locked or not', () => {
+      expect(stageMark(pull({ stage: 'waiting' }), NOW)).toMatchObject({
+         word: 'Waiting to deploy',
+         tone: 'slate',
+      });
+      expect(stageMark(pull({ stage: 'locked' }), NOW)).toMatchObject({
+         word: 'Waiting to deploy',
+         tone: 'slate',
+      });
+   });
+
+   it('confirms a recent deploy quietly, and says nothing of an old one', () => {
+      expect(stageMark(pull({ stage: 'deployed' }), NOW)).toMatchObject({
+         word: 'Deployed',
+         tone: 'ok',
+      });
+      const old = new Date((NOW - 20 * DAY) * 1000).toISOString();
+      expect(stageMark(pull({ stage: 'deployed', merged_at: old }), NOW)).toBeNull();
+   });
+
+   it('names the branch a pull merged into when it is not the deploy one', () => {
+      expect(stageMark(pull({ stage: 'elsewhere', base: 'release' }), NOW)).toMatchObject({
+         word: 'Into release',
+         tone: 'ink',
+      });
+   });
+
+   it('shows nothing when the stage is not known', () => {
+      expect(stageMark(pull({ stage: null }), NOW)).toBeNull();
+   });
+});
+
+describe('deployLine', () => {
+   it('says how many PRs wait in each followed repo, and a lock once', () => {
+      expect(
+         deployLine({
+            'iFixit/ifixit': {
+               tag: 'last-deploy',
+               branch: 'master',
+               locked: true,
+               deployed_sha: 'f1bf975a3c1b',
+               pending_commits: 4,
+               waiting_pulls: 2,
+               checked_at: NOW,
+            },
+         })
+      ).toEqual([{ repo: 'ifixit', text: '2 PRs waiting to deploy', locked: true, error: false }]);
+   });
+
+   it('says when a repo’s deploy could not be read', () => {
+      expect(
+         deployLine({ 'a/b': { tag: 'last-deploy', branch: 'master', error: 'no last-deploy tag' } })
+      ).toEqual([
+         { repo: 'b', text: 'deploy status unavailable (no last-deploy tag)', locked: false, error: true },
+      ]);
+   });
+
+   it('is empty with no repo followed', () => {
+      expect(deployLine({})).toEqual([]);
+   });
+});
+
+describe('mergedDays', () => {
+   it('groups the list by the day it merged, newest first, in order', () => {
+      const at = (iso: string) => pull({ id: iso, merged_at: iso });
+      const days = mergedDays(
+         [at('2026-12-14T18:00:00'), at('2026-12-14T09:00:00'), at('2026-12-12T10:00:00')],
+         NOW
+      );
+      expect(days.map(d => [d.label, d.pulls.length])).toEqual([
+         ['Today', 2],
+         ['Sat, Dec 12', 1],
+      ]);
+   });
+});
