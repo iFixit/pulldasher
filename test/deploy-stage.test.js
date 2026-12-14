@@ -124,7 +124,13 @@ test('readDeploy compares the tag with the branch and reads the lock tag', async
    assert.deepEqual(rest.calls, [
       [
          'compare',
-         { owner: 'iFixit', repo: 'ifixit', basehead: 'last-deploy...master', per_page: 250 },
+         {
+            owner: 'iFixit',
+            repo: 'ifixit',
+            base: 'last-deploy',
+            head: 'master',
+            per_page: 250,
+         },
       ],
       ['ref', { owner: 'iFixit', repo: 'ifixit', ref: 'tags/deploy-locked' }],
    ]);
@@ -139,4 +145,15 @@ test('readDeploy: a missing deploy tag comes back as an error record', async () 
    const info = await readDeploy(fakeRest({ compareStatus: 404 }), REPO, CHECKED);
    assert.equal(info.error, 'no last-deploy tag');
    assert.equal(deployStage(pull(1, CHECKED - 10), info), null);
+});
+
+test('readDeploy’s compare arguments make the URL GitHub serves (no network)', async () => {
+   const { Octokit } = await import('@octokit/rest');
+   const real = new Octokit().rest;
+   const rest = fakeRest();
+   await readDeploy(rest, REPO, CHECKED);
+   const [, args] = rest.calls.find(([kind]) => kind === 'compare');
+   const { method, url } = real.repos.compareCommits.endpoint(args);
+   assert.equal(method, 'GET');
+   assert.equal(url, 'https://api.github.com/repos/iFixit/ifixit/compare/last-deploy...master?per_page=250');
 });
