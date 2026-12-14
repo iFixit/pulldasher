@@ -55,7 +55,12 @@ module.exports = {
       // webhook/socket traffic. Bulk backfills (bin/refresh-*) pace themselves to
       // stay above this floor and pause when remaining quota hits it, so a large
       // backfill never starves normal operation. Defaults to 1000 if omitted.
+      // Pull backfills and "Refresh all" read pulls over GraphQL, whose points
+      // are a separate hourly budget; the same floor applies to it.
       bulkReserve: 1000,
+      // How many pulls one GraphQL query reads in a pull backfill (about 20
+      // points per 25 pulls). Defaults to 25.
+      // graphqlBatchSize: 25,
       // This will need to be the same secret you use on the Webhooks page for
       // the repo Pulldasher is going to monitor.
       hook_secret: 'a long random string, also entered as the Secret on the GitHub webhook',

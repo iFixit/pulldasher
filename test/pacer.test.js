@@ -184,3 +184,40 @@ test("restart drops the spend from before it", () => {
   assert.equal(pacer.claim(), 0);
 });
 
+
+// GitHub answers consecutive GraphQL queries from two different windows
+// (used 601, then 90), so a pacer reading `used` deltas once held a backfill
+// for seven minutes. It pays for its slots in its own queries' cost.
+test("a GraphQL pacer pays for its slots in its queries' cost", () => {
+  const pacer = createPacer({ resource: "graphql", reserve: 1000 });
+  const resetAt = new Date(Date.now() + 3600 * 1000).toISOString();
+  pacer.observeGraphql({ cost: 10, remaining: 4000, resetAt, used: 600 });
+  pacer.restart();
+  pacer.observe({
+    "x-ratelimit-resource": "graphql",
+    "x-ratelimit-remaining": "4000",
+    "x-ratelimit-used": "5000",
+  });
+  pacer.observeGraphql({ cost: 10, remaining: 4000, resetAt, used: 90 });
+  pacer.observeGraphql({ cost: 10, remaining: 4000, resetAt, used: 610 });
+
+  // 20 points at 1.2 s each
+  const wait = pacer.claim();
+  assert.ok(wait > 20 * 1000 && wait < 26 * 1000, `waited ${wait} ms`);
+});
+
+test("a REST pacer ignores rateLimit and GraphQL's headers", () => {
+  const pacer = createPacer({ reserve: 1000 });
+  pacer.observeGraphql({
+    cost: 1,
+    remaining: 1,
+    resetAt: new Date(Date.now() + 1e6).toISOString(),
+    used: 4999,
+  });
+  pacer.observe({
+    "x-ratelimit-resource": "graphql",
+    "x-ratelimit-remaining": "1",
+    "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 1000),
+  });
+  assert.equal(pacer.claim(), 0);
+});
