@@ -9,6 +9,7 @@ const all = MIGRATIONS.map(m => ({
    t: m.table,
    c: m.index ? `key:${m.index}` : m.column ?? 'id',
    n: m.length ?? null,
+   d: m.type ?? null,
 }));
 
 test('a database with every migration is missing none', async () => {

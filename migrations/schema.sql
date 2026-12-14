@@ -33,7 +33,7 @@
 CREATE TABLE IF NOT EXISTS `comments` (
   `repo` varchar(255) COLLATE utf8mb4_general_ci NOT NULL DEFAULT '',
   `comment_type` enum('issue','review') COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'issue',
-  `comment_id` int unsigned NOT NULL,
+  `comment_id` bigint unsigned NOT NULL,
   `number` int unsigned NOT NULL,
   `user` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
   `date` int unsigned DEFAULT NULL,
@@ -119,8 +119,8 @@ CREATE TABLE IF NOT EXISTS `pull_signatures` (
   `user` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
   `type` varchar(32) COLLATE utf8mb4_general_ci NOT NULL,
   `active` tinyint(1) NOT NULL DEFAULT '1',
-  `comment_id` int unsigned NOT NULL,
-  `userid` int unsigned NOT NULL,
+  `comment_id` bigint unsigned NOT NULL,
+  `userid` bigint unsigned NOT NULL,
   `date` int unsigned DEFAULT NULL,
   KEY `pull_signatures_number` (`repo`,`number`,`active`),
   KEY `pull_signatures_type` (`repo`,`user`,`type`),
@@ -184,7 +184,7 @@ CREATE TABLE IF NOT EXISTS `pulls` (
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `reviews` (
   `repo` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
-  `review_id` int unsigned NOT NULL,
+  `review_id` bigint unsigned NOT NULL,
   `number` int unsigned NOT NULL,
   `body` text COLLATE utf8mb4_general_ci,
   `state` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
