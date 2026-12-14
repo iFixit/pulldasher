@@ -135,7 +135,8 @@ export function Merged({
                type="search"
                value={q}
                onChange={e => setQ(e.target.value)}
-               placeholder="Find merged PRs: title, description, author, repo, label"
+               placeholder="Find merged PRs"
+               title="Words in the title, description, author, repo or a label"
                aria-label="Find merged PRs"
                className={`${textInputClass} min-w-[260px] flex-1 px-2.5`}
             />
