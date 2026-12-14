@@ -9,6 +9,7 @@ import {
    DEFAULT_MERGED_NAV,
    deployLine,
    mergedDays,
+   repoChoices,
    stageMark,
    useMerged,
    type MergedNav,
@@ -98,7 +99,8 @@ export function Merged({
 }: {
    nav: MergedNav;
    setNav: (nav: MergedNav) => void;
-   /** repos and logins the board knows, offered as picks */
+   /** repos and logins the board knows, offered as picks (the server adds
+    * every repo with a merge) */
    repos: string[];
    people: string[];
 }) {
@@ -147,7 +149,7 @@ export function Merged({
                className={`${textInputClass} px-2 text-ink-2`}
             >
                <option value="">Every repo</option>
-               {repos.map(r => (
+               {repoChoices(data?.repos, nav.repo ? [...repos, nav.repo] : repos).map(r => (
                   <option key={r} value={r}>
                      {r}
                   </option>

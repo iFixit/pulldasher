@@ -49,6 +49,15 @@ export interface MergedPage {
    per_page: number;
    pulls: MergedPull[];
    deploys: Record<string, DeploySummary>;
+   /** every repo with a merge, busiest first (absent from older servers) */
+   repos?: string[];
+}
+
+/** The repo picker's choices: the server's repos with merges, busiest
+ * first, then any the live board knows that it doesn't list. */
+export function repoChoices(server: string[] | undefined, board: string[]): string[] {
+   const seen = new Set(server ?? []);
+   return [...(server ?? []), ...board.filter(r => !seen.has(r))];
 }
 
 /** The tab's filters, as the URL holds them. */

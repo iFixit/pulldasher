@@ -5,6 +5,7 @@ import {
    mergedQuery,
    mergedDays,
    readMergedNav,
+   repoChoices,
    stageMark,
    writeMergedNav,
    type MergedPull,
@@ -138,5 +139,16 @@ describe('mergedDays', () => {
          ['Today', 2],
          ['Sat, Dec 12', 1],
       ]);
+   });
+});
+
+describe('repoChoices', () => {
+   it('offers the server’s repos first, then the board’s others', () => {
+      expect(repoChoices(['iFixit/ifixit', 'iFixit/ops'], ['iFixit/pulldasher', 'iFixit/ops'])).toEqual([
+         'iFixit/ifixit',
+         'iFixit/ops',
+         'iFixit/pulldasher',
+      ]);
+      expect(repoChoices(undefined, ['a/b'])).toEqual(['a/b']);
    });
 });

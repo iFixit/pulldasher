@@ -13,6 +13,17 @@ import { DEFAULT_PROJECT_PREFIX } from '../shared/dist/index.js';
 
 /** how long a repo's deploy record is kept: two GETs per repo per this */
 const DEPLOY_TTL_MS = 2 * 60 * 1000;
+/** how long the repo picker's list is kept: a new repo's first merge can wait */
+const REPOS_TTL_MS = 10 * 60 * 1000;
+
+/** Every repo with a merged PR, busiest first: the repo picker's choices,
+ * which reach past the repos the live board tracks today. */
+export async function mergedRepos(query) {
+   const rows = await query(
+      'SELECT repo FROM pulls WHERE date_merged IS NOT NULL GROUP BY repo ORDER BY COUNT(*) DESC'
+   );
+   return rows.map(r => r.repo);
+}
 
 /** What a repo's deploy record says about the deploy as a whole, for the
  * response's `deploys`: the stage of each pull is on the pull. */
@@ -34,16 +45,17 @@ function deploySummary(info) {
  * The merged list, with its collaborators passed in so a test can stand in
  * for MySQL and GitHub. `query(sql, params)` resolves to rows; `deploy(repo)`
  * to that repo's deploy record (lib/deploy-stage.js), or null for a repo
- * with none configured.
+ * with none configured; `repos()` to every repo with a merge.
  */
-export function mergedList({ query, deploy, prefix }) {
+export function mergedList({ query, deploy, repos: allRepos, prefix }) {
    return async function list(reqQuery) {
       const f = parseMergedQuery(reqQuery, prefix);
       if (f.error) return { status: 400, body: { error: f.error } };
       const q = mergedQueries(f);
-      const [rows, [{ total }]] = await Promise.all([
+      const [rows, [{ total }], repoChoices] = await Promise.all([
          query(q.page.sql, q.page.params),
          query(q.count.sql, q.count.params),
+         allRepos(),
       ]);
       const labelRows = rows.length ? await query(...Object.values(labelsQuery(rows))) : [];
       const labels = new Map();
@@ -70,7 +82,14 @@ export function mergedList({ query, deploy, prefix }) {
       for (const [repo, info] of infos) if (info) deploys[repo] = deploySummary(info);
       return {
          status: 200,
-         body: { total: Number(total), page: f.page, per_page: f.perPage, pulls, deploys },
+         body: {
+            total: Number(total),
+            page: f.page,
+            per_page: f.perPage,
+            pulls,
+            deploys,
+            repos: repoChoices,
+         },
       };
    };
 }
@@ -85,8 +104,12 @@ function deployReader(rest, deploys) {
 
 let list = null;
 function defaultList() {
-   list ??= mergedList({
-      query: (sql, params) => db.query(sql, params),
+   if (list) return list;
+   const query = (sql, params) => db.query(sql, params);
+   const repos = sharedValue(REPOS_TTL_MS, () => mergedRepos(query));
+   list = mergedList({
+      query,
+      repos: () => repos.get(),
       deploy: deployReader(git.github, config.deploys),
       prefix: config.projects?.labelPrefix || DEFAULT_PROJECT_PREFIX,
    });

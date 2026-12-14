@@ -138,6 +138,7 @@ test('mergedList: a page with labels and stages, and each repo’s deploy summar
    const list = mergedList({
       query,
       deploy: async repo => (repo === 'iFixit/ifixit' ? info : null),
+      repos: async () => ['iFixit/ifixit', 'iFixit/pulldasher', 'iFixit/ops'],
       prefix: 'project:',
    });
    const { status, body } = await list({});
@@ -152,6 +153,8 @@ test('mergedList: a page with labels and stages, and each repo’s deploy summar
       ]
    );
    assert.deepEqual(body.pulls[0].labels, ['project:perf', 'bug']);
+   // every repo with a merge, for the repo picker
+   assert.deepEqual(body.repos, ['iFixit/ifixit', 'iFixit/pulldasher', 'iFixit/ops']);
    assert.deepEqual(body.deploys, {
       'iFixit/ifixit': {
          tag: 'last-deploy',
@@ -176,10 +179,26 @@ test('mergedList: a page with labels and stages, and each repo’s deploy summar
 
 test('mergedList: an empty page asks for no labels; bad input is a 400', async () => {
    const { query, seen } = fakeQuery([], []);
-   const list = mergedList({ query, deploy: async () => null, prefix: 'project:' });
+   const list = mergedList({
+      query,
+      deploy: async () => null,
+      repos: async () => [],
+      prefix: 'project:',
+   });
    const { body } = await list({ q: 'nothing' });
    assert.deepEqual(body.pulls, []);
    assert.equal(seen.length, 2);
    const bad = await list({ since: 'yesterday' });
    assert.equal(bad.status, 400);
+});
+
+test('mergedRepos: the repos with merges, busiest first', async () => {
+   const { mergedRepos } = await import('../controllers/merged.js');
+   const seen = [];
+   const repos = await mergedRepos(async sql => {
+      seen.push(sql);
+      return [{ repo: 'iFixit/ifixit' }, { repo: 'iFixit/ops' }];
+   });
+   assert.deepEqual(repos, ['iFixit/ifixit', 'iFixit/ops']);
+   assert.match(seen[0], /date_merged IS NOT NULL GROUP BY repo ORDER BY COUNT\(\*\) DESC/);
 });
