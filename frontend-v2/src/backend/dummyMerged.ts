@@ -100,24 +100,31 @@ export async function dummyMerged(nav: MergedNav, page: number): Promise<MergedP
       page,
       per_page: PER_PAGE,
       pulls,
-      deploys: {
-         'iFixit/ifixit': {
-            tag: 'last-deploy',
-            branch: 'master',
-            locked: true,
-            deployed_sha: 'f1bf975a3c1b',
-            pending_commits: 7,
-            waiting_pulls: 3,
-            checked_at: Math.floor(now),
-         },
-         'iFixit/ops': {
-            kind: 'workflows',
-            branch: 'main',
-            workflows: ['web-tools-deploy.yml', 'apps-script-deploy.yml'],
-            deploying: 1,
-            failed: 1,
-            checked_at: Math.floor(now),
-         },
+      // as the server does: only the repos on this page
+      deploys: Object.fromEntries(
+         Object.entries(deploys(now)).filter(([repo]) => pulls.some(p => p.repo === repo))
+      ),
+   };
+}
+
+function deploys(now: number): MergedPage['deploys'] {
+   return {
+      'iFixit/ifixit': {
+         tag: 'last-deploy',
+         branch: 'master',
+         locked: true,
+         deployed_sha: 'f1bf975a3c1b',
+         pending_commits: 7,
+         waiting_pulls: 3,
+         checked_at: Math.floor(now),
+      },
+      'iFixit/ops': {
+         kind: 'workflows',
+         branch: 'main',
+         workflows: ['web-tools-deploy.yml', 'apps-script-deploy.yml'],
+         deploying: 1,
+         failed: 1,
+         checked_at: Math.floor(now),
       },
    };
 }
