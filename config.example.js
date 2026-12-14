@@ -124,7 +124,7 @@ module.exports = {
 
    // Projects (optional; leave it out and the Projects tab stays hidden). A PR
    // joins a project through one label, `<labelPrefix><slug>`, for example
-   // `project:workbench`. A project's record is the issue in `repo` carrying
+   // `P-workbench`. A project's record is the issue in `repo` carrying
    // that same label (without `repo`, names come from labels): the title is its name, the
    // assignee its lead, the milestone and its due date the rough target,
    // `parent:<slug>` labels its parents (any number), and an `ongoing` label
@@ -141,7 +141,7 @@ module.exports = {
    // when its body links one of the project's issues ("Parts of #N").
    projects: {
       repo: 'owner/projects',
-      labelPrefix: 'project:',
+      labelPrefix: 'P-',
       // The team's day, for "past its end", "today" and the weekly calls, so
       // the board and /api/v1 agree whoever reads them. Defaults to
       // America/Los_Angeles.

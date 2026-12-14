@@ -97,8 +97,8 @@ serve, who is on each, how they are moving, and a roadmap to plan them on.
 Everything but the roadmap is read from GitHub; something else (a person,
 or a job) files the PRs:
 
-- A PR joins a project through one label, `project:<slug>`. PRs that fit no
-  project get `project:misc`. Keep a label to 32 characters with no spaces:
+- A PR joins a project through one label, `P-<slug>`. PRs that fit no
+  project get `P-misc`. Keep a label to 32 characters with no spaces:
   that's what Pulldasher's label table and filter box hold.
 - A project's record is the issue in the projects repo carrying the same
   label; with no projects repo, names come from labels. The issue's title

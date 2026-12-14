@@ -145,7 +145,7 @@ function dummyPullLinksFrom(
  */
 export async function dummyWorkInputs(plans: readonly RoadmapItem[]): Promise<WorkInputs> {
    const { pulls, projectLabelPrefix } = await loadDummy();
-   const prefix = projectLabelPrefix ?? 'project:';
+   const prefix = projectLabelPrefix ?? 'P-';
    const linksOf = new Map(Object.entries(DUMMY_LINKS).map(([k, v]) => [k.toLowerCase(), v]));
    const byProject = new Map<string, WorkPull[]>();
    const unlabeled: WorkPull[] = [];
