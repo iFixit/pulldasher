@@ -28,8 +28,15 @@ export async function mergedRepos(query) {
 /** What a repo's deploy record says about the deploy as a whole, for the
  * response's `deploys`: the stage of each pull is on the pull. */
 function deploySummary(info) {
-   if (info.error) return { tag: info.tag, branch: info.branch, error: info.error };
+   if (info.kind === 'workflows') {
+      const base = { kind: 'workflows', branch: info.branch, workflows: info.workflows };
+      if (info.error) return { ...base, error: info.error };
+      // merges of the listed ones whose deploy is running, or failed
+      return { ...base, deploying: info.deploying, failed: info.failed, checked_at: info.checked_at };
+   }
+   if (info.error) return { kind: 'tag', tag: info.tag, branch: info.branch, error: info.error };
    return {
+      kind: 'tag',
       tag: info.tag,
       branch: info.branch,
       locked: info.locked,
@@ -119,8 +126,8 @@ function defaultList() {
 export default {
    /**
     * GET /merged-data (session) and /api/v1/merged (Bearer): merged pulls,
-    * newest merge first, with each one's deploy stage where its repo has a
-    * deploy tag configured.
+    * newest merge first, with each one's deploy stage where its repo's
+    * deploy is configured (a tag, or deploy workflows).
     */
    getMerged: function (req, res) {
       defaultList()(req.query)

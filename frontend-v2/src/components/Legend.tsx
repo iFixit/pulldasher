@@ -198,6 +198,33 @@ export function Legend() {
                }
                def="on production. Shown for two weeks after the merge; older merges say nothing. A repo whose deploy Pulldasher doesn’t follow shows no stage"
             />
+            <Item
+               term={
+                  <span className="inline-flex items-center gap-1.5 text-ink-3">
+                     <StageDot tone="slate" />
+                     Deploying
+                  </span>
+               }
+               def="a repo that deploys from GitHub Actions: its deploy workflow is running for this merge"
+            />
+            <Item
+               term={
+                  <span className="inline-flex items-center gap-1.5 font-medium text-bad">
+                     <StageDot tone="bad" />
+                     Deploy failed
+                  </span>
+               }
+               def="its deploy workflow failed and no deploy since has gone out. Stays until one does"
+            />
+            <Item
+               term={
+                  <span className="inline-flex items-center gap-1.5 text-ink-3">
+                     <StageDot tone="ok" />
+                     Live on merge
+                  </span>
+               }
+               def="no deploy workflow ran for it: the code runs straight from the branch. Shown for two weeks, like Deployed"
+            />
          </Group>
 
          <Group title="Query">

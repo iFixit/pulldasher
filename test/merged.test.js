@@ -157,6 +157,7 @@ test('mergedList: a page with labels and stages, and each repo’s deploy summar
    assert.deepEqual(body.repos, ['iFixit/ifixit', 'iFixit/pulldasher', 'iFixit/ops']);
    assert.deepEqual(body.deploys, {
       'iFixit/ifixit': {
+         kind: 'tag',
          tag: 'last-deploy',
          branch: 'master',
          locked: true,
@@ -201,4 +202,38 @@ test('mergedRepos: the repos with merges, busiest first', async () => {
    });
    assert.deepEqual(repos, ['iFixit/ifixit', 'iFixit/ops']);
    assert.match(seen[0], /date_merged IS NOT NULL GROUP BY repo ORDER BY COUNT\(\*\) DESC/);
+});
+
+test('mergedList: a repo that deploys from workflows gets its stages and counts', async () => {
+   const WF = await import('./fixtures/workflow-deploy.js');
+   const { workflowDeployInfo } = await import('../lib/deploy-stage.js');
+   const merged = iso => Date.parse(iso) / 1000;
+   const rows = [
+      { ...ROW, repo: 'acme/tools', number: 103, base_branch: 'main', date_merged: merged('2026-12-14T16:00:00Z') },
+      { ...ROW, repo: 'acme/tools', number: 106, base_branch: 'main', date_merged: merged('2026-12-14T18:00:00Z') },
+   ];
+   const { query } = fakeQuery(rows, []);
+   const info = workflowDeployInfo(WF.REPO, WF.COMMITS, WF.RUNS, WF.CHECKED);
+   const list = mergedList({
+      query,
+      deploy: async () => info,
+      repos: async () => ['acme/tools'],
+      prefix: 'project:',
+   });
+   const { body } = await list({});
+   assert.deepEqual(
+      body.pulls.map(p => [p.number, p.stage]),
+      [
+         [103, 'failed'],
+         [106, 'live'],
+      ]
+   );
+   assert.deepEqual(body.deploys['acme/tools'], {
+      kind: 'workflows',
+      branch: 'main',
+      workflows: ['web-deploy.yml', 'Script deploy'],
+      deploying: 1,
+      failed: 1,
+      checked_at: WF.CHECKED,
+   });
 });

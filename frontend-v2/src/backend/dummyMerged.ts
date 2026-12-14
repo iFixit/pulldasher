@@ -5,7 +5,9 @@ import type { DeployStage, MergedNav, MergedPage, MergedPull } from '../model/me
 // every mark's every standing stays visible on the bench): a few merges
 // waiting for the next deploy, recent deploys, older ones that show
 // nothing, one merged into another branch, and a repo with no deploy
-// followed. ifixit's deploys are locked, so the lock line shows too.
+// followed. ifixit's deploys are locked, so the lock line shows too. ops
+// deploys from GitHub Actions: one deploying, one failed, the rest deployed
+// or live as merged.
 
 const TITLES = [
    'Lazy-load the INP collector for sampled visitors',
@@ -28,17 +30,28 @@ const AUTHORS = ['danielbeardsley', 'jarstelfox', 'sctice', 'zdmitchell', 'mlaha
 const LABELS = [['project:new-header'], ['bug'], [], ['project:store-speed', 'QAE'], []];
 
 const HOUR = 3600;
+/** ops rows (i % 5 === 1) with a stage of their own */
+const OPS_STAGES: Record<number, DeployStage> = { 1: 'deploying', 6: 'failed', 11: 'live' };
 
 function build(now: number): MergedPull[] {
    const pulls: MergedPull[] = [];
    for (let i = 0; i < 60; i++) {
       // a few hours apart at first, then spreading out over the weeks
       const ago = i < 6 ? (i + 1) * 2 * HOUR : (6 + (i - 6) * 1.7) * 6 * HOUR;
-      const repo = i % 5 === 3 ? 'iFixit/server-templates' : 'iFixit/ifixit';
-      const number = 67300 - i * 7;
-      const base = i === 4 ? 'release-2026-12' : 'master';
+      const repo =
+         i % 5 === 3 ? 'iFixit/server-templates' : i % 5 === 1 ? 'iFixit/ops' : 'iFixit/ifixit';
+      const number = repo === 'iFixit/ops' ? 2200 - i : 67300 - i * 7;
+      const base = repo === 'iFixit/ops' ? 'main' : i === 4 ? 'release-2026-12' : 'master';
       const stage: DeployStage =
-         repo !== 'iFixit/ifixit' ? null : base !== 'master' ? 'elsewhere' : i < 3 ? 'locked' : 'deployed';
+         repo === 'iFixit/ops'
+            ? OPS_STAGES[i] ?? (i % 3 ? 'deployed' : 'live')
+            : repo !== 'iFixit/ifixit'
+              ? null
+              : base !== 'master'
+                ? 'elsewhere'
+                : i < 3
+                  ? 'locked'
+                  : 'deployed';
       const labels = LABELS[i % LABELS.length];
       pulls.push({
          id: `${repo}#${number}`,
@@ -95,6 +108,14 @@ export async function dummyMerged(nav: MergedNav, page: number): Promise<MergedP
             deployed_sha: 'f1bf975a3c1b',
             pending_commits: 7,
             waiting_pulls: 3,
+            checked_at: Math.floor(now),
+         },
+         'iFixit/ops': {
+            kind: 'workflows',
+            branch: 'main',
+            workflows: ['web-tools-deploy.yml', 'apps-script-deploy.yml'],
+            deploying: 1,
+            failed: 1,
             checked_at: Math.floor(now),
          },
       },

@@ -68,7 +68,9 @@ export const API_ROUTES = [
          '`total`. ?q= words each found in the title, body, author, repo or a label; ?repo=, ?author=, ' +
          '?label= (comma lists; every label), ?project=<slug>, ?since=&until= (YYYY-MM-DD UTC days of ' +
          'the merge). Each PR’s `stage` in its repo’s deploy, where config `deploys` names a deploy ' +
-         'tag: deployed, waiting (merged since the tag), locked (waiting, and the lock tag is up), ' +
+         'tag: deployed, waiting (merged since the tag), locked (waiting, and the lock tag is up); or ' +
+         'deploy workflows: deploying (a deploy run queued or running), deployed, failed (its deploy ' +
+         'failed, nothing since went out), live (no deploy workflow ran for it); either way ' +
          'elsewhere (merged into another branch), or null (not known); `deploys` says each repo’s; ' +
          '`repos` lists every repo with a merge, busiest first',
    },

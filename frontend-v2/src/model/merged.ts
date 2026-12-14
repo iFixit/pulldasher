@@ -10,7 +10,16 @@ import { dayOf } from './days';
  */
 
 /** Where a merged PR stands in its repo's deploy (lib/deploy-stage.js). */
-export type DeployStage = 'deployed' | 'waiting' | 'locked' | 'elsewhere' | null;
+export type DeployStage =
+   | 'deployed'
+   | 'waiting'
+   | 'locked'
+   | 'elsewhere'
+   // from a repo that deploys with GitHub Actions on push
+   | 'deploying'
+   | 'failed'
+   | 'live'
+   | null;
 
 export interface MergedPull {
    id: string;
@@ -31,8 +40,9 @@ export interface MergedPull {
 }
 
 export type DeploySummary =
-   | { tag: string; branch: string; error: string }
+   | { kind?: 'tag'; tag: string; branch: string; error: string }
    | {
+        kind?: 'tag';
         tag: string;
         branch: string;
         error?: undefined;
@@ -40,6 +50,18 @@ export type DeploySummary =
         deployed_sha: string | null;
         pending_commits: number;
         waiting_pulls: number;
+        checked_at: number;
+     }
+   | { kind: 'workflows'; branch: string; workflows: string[]; error: string }
+   | {
+        kind: 'workflows';
+        branch: string;
+        workflows: string[];
+        error?: undefined;
+        /** merges whose deploy is queued or running */
+        deploying: number;
+        /** merges whose deploy failed, with nothing since gone out */
+        failed: number;
         checked_at: number;
      };
 
@@ -124,15 +146,17 @@ export const RECENT_DAYS = 14;
 
 export interface StageMark {
    word: string;
-   tone: 'ok' | 'slate' | 'ink';
+   tone: 'ok' | 'slate' | 'bad' | 'ink';
    title: string;
 }
 
 /**
  * The word a row shows for its deploy stage, or null for none. Waiting is
  * slate, the board's pending (a merge waiting for the next deploy is
- * normal, not owed); a recent deploy is the calm green confirmation; an old
- * one is no news. A lock is said once, above the list, not on every row.
+ * normal, not owed), and so is a deploy workflow still running; a recent
+ * deploy, or code live as merged, is the calm green confirmation; an old
+ * one is no news. A failed deploy is broken, so red, however old. A lock is
+ * said once, above the list, not on every row.
  */
 export function stageMark(p: MergedPull, now = Date.now() / 1000): StageMark | null {
    switch (p.stage) {
@@ -144,10 +168,25 @@ export function stageMark(p: MergedPull, now = Date.now() / 1000): StageMark | n
             tone: 'slate',
             title: 'merged since the last deploy; deploys are locked',
          };
-      case 'deployed': {
+      case 'deploying':
+         return { word: 'Deploying', tone: 'slate', title: 'its deploy workflow is running' };
+      case 'failed':
+         return {
+            word: 'Deploy failed',
+            tone: 'bad',
+            title: 'its deploy workflow failed, and no deploy since has gone out',
+         };
+      case 'deployed':
+      case 'live': {
          const merged = Date.parse(p.merged_at) / 1000;
          if (now - merged > RECENT_DAYS * 86400) return null;
-         return { word: 'Deployed', tone: 'ok', title: 'in the last deploy' };
+         return p.stage === 'live'
+            ? {
+                 word: 'Live on merge',
+                 tone: 'ok',
+                 title: 'no deploy workflow ran for it: it runs from the branch as merged',
+              }
+            : { word: 'Deployed', tone: 'ok', title: 'in the last deploy' };
       }
       case 'elsewhere':
          return {
@@ -177,14 +216,27 @@ export function deployLine(deploys: Record<string, DeploySummary>): DeployLine[]
               locked: false,
               error: true,
            }
-         : {
-              repo: shortRepo(repo),
-              text: d.waiting_pulls
-                 ? `${n(d.waiting_pulls, 'PR')} waiting to deploy`
-                 : 'everything merged is deployed',
-              locked: d.locked,
-              error: false,
-           }
+         : d.kind === 'workflows'
+           ? {
+                repo: shortRepo(repo),
+                text:
+                   [
+                      d.deploying ? `${n(d.deploying, 'PR')} deploying` : '',
+                      d.failed ? `${n(d.failed, 'PR')} failed to deploy` : '',
+                   ]
+                      .filter(Boolean)
+                      .join(' · ') || 'everything merged is live',
+                locked: false,
+                error: false,
+             }
+           : {
+                repo: shortRepo(repo),
+                text: d.waiting_pulls
+                   ? `${n(d.waiting_pulls, 'PR')} waiting to deploy`
+                   : 'everything merged is deployed',
+                locked: d.locked,
+                error: false,
+             }
    );
 }
 

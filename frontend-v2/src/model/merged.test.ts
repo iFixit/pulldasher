@@ -96,6 +96,31 @@ describe('stageMark', () => {
    it('shows nothing when the stage is not known', () => {
       expect(stageMark(pull({ stage: null }), NOW)).toBeNull();
    });
+
+   it('says a workflow deploy running in slate, a failed one in red', () => {
+      expect(stageMark(pull({ stage: 'deploying' }), NOW)).toMatchObject({
+         word: 'Deploying',
+         tone: 'slate',
+      });
+      expect(stageMark(pull({ stage: 'failed' }), NOW)).toMatchObject({
+         word: 'Deploy failed',
+         tone: 'bad',
+      });
+      // a failure stays owed however old
+      const old = new Date((NOW - 20 * DAY) * 1000).toISOString();
+      expect(stageMark(pull({ stage: 'failed', merged_at: old }), NOW)).toMatchObject({
+         tone: 'bad',
+      });
+   });
+
+   it('confirms code that runs from the branch as live, recent only', () => {
+      expect(stageMark(pull({ stage: 'live' }), NOW)).toMatchObject({
+         word: 'Live on merge',
+         tone: 'ok',
+      });
+      const old = new Date((NOW - 20 * DAY) * 1000).toISOString();
+      expect(stageMark(pull({ stage: 'live', merged_at: old }), NOW)).toBeNull();
+   });
 });
 
 describe('deployLine', () => {
@@ -113,6 +138,23 @@ describe('deployLine', () => {
             },
          })
       ).toEqual([{ repo: 'ifixit', text: '2 PRs waiting to deploy', locked: true, error: false }]);
+   });
+
+   it('says what a workflow repo has deploying and failed', () => {
+      const wf = (deploying: number, failed: number) =>
+         deployLine({
+            'acme/tools': {
+               kind: 'workflows',
+               branch: 'main',
+               workflows: ['web-deploy.yml'],
+               deploying,
+               failed,
+               checked_at: NOW,
+            },
+         })[0].text;
+      expect(wf(2, 1)).toBe('2 PRs deploying · 1 PR failed to deploy');
+      expect(wf(1, 0)).toBe('1 PR deploying');
+      expect(wf(0, 0)).toBe('everything merged is live');
    });
 
    it('says when a repo’s deploy could not be read', () => {

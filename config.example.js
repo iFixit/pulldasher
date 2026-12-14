@@ -108,8 +108,16 @@ module.exports = {
    // while someone looks. Omit a repo (or the whole block) and its merges
    // show no stage. tag defaults to last-deploy, branch to master; lockTag to
    // none.
+   //
+   // A repo that deploys from GitHub Actions on every push to `branch` names
+   // its deploy workflows instead (by file name or by workflow name): a merge
+   // is deploying while one of those runs on its commit, deployed once it (or
+   // a later run of it) succeeds, failed if it failed, and live when none ran
+   // for it (code that runs straight from the branch). Two GitHub reads per
+   // repo every two minutes, as above (the token needs Actions read access).
    deploys: {
       'owner/repo': { tag: 'last-deploy', lockTag: 'deploy-locked', branch: 'master' },
+      'owner/tools': { workflows: ['web-deploy.yml', 'Script deploy'], branch: 'main' },
    },
 
    // Deployment config that used to live in the frontend's static config.json;

@@ -30,16 +30,18 @@ const asClosed = (p: MergedPull): ClosedPull => ({
 
 /**
  * A row's deploy stage: the word, led by a dot whose form says it. Outlined
- * slate is pending (waiting for the next deploy), filled green is done (on
- * production); a merge into another branch is ink with no dot. No stage, no
- * mark: an old deploy, or a repo whose deploy isn't followed.
+ * slate is pending (waiting for the next deploy, or deploying), filled green
+ * is done (on production, or live as merged), red is a failed deploy, the
+ * one stage owed; a merge into another branch is ink with no dot. No stage,
+ * no mark: an old deploy, or a repo whose deploy isn't followed.
  */
 function Stage({ pull }: { pull: MergedPull }) {
    const mark = stageMark(pull);
    if (!mark) return null;
    const dot = mark.tone === 'ink' ? null : <StageDot tone={mark.tone} />;
+   const color = mark.tone === 'bad' ? 'font-medium text-bad' : 'text-ink-3';
    return (
-      <span className="inline-flex items-center justify-end gap-1.5 text-ink-3" title={mark.title}>
+      <span className={`inline-flex items-center justify-end gap-1.5 ${color}`} title={mark.title}>
          {dot}
          {mark.word}
       </span>
@@ -89,7 +91,8 @@ function FilterInput({
  * the server so the list reaches back years. Where a repo's deploy is
  * followed (config `deploys`), each recent merge says whether it's on
  * production yet, and one line above the list says what waits for the
- * next deploy, and whether deploys are locked.
+ * next deploy, and whether deploys are locked (for a repo that deploys
+ * from workflows, how many are deploying or failed).
  */
 export function Merged({
    nav,
