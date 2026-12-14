@@ -42,6 +42,18 @@
             "react/jsx-uses-react": "off",
             "react/react-in-jsx-scope": "off"
          }
+      },
+      {
+         // vite 8 and @vitejs/plugin-react 5 are ESM packages with only an
+         // "exports" map (no "main"), which eslint-import-resolver-node can't
+         // read. Skip just those modules, only in the build config files.
+         "files": ["**/vite.config.ts", "**/vitest.config.ts"],
+         "rules": {
+            "import/no-unresolved": [
+               "error",
+               { "ignore": ["^vite$", "^@vitejs/plugin-react$"] }
+            ]
+         }
       }
    ],
    "settings": {
