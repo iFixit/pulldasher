@@ -56,8 +56,7 @@ export interface MergedPage {
 /** The repo picker's choices: the server's repos with merges, busiest
  * first, then any the live board knows that it doesn't list. */
 export function repoChoices(server: string[] | undefined, board: string[]): string[] {
-   const seen = new Set(server ?? []);
-   return [...(server ?? []), ...board.filter(r => !seen.has(r))];
+   return [...new Set([...(server ?? []), ...board])];
 }
 
 /** The tab's filters, as the URL holds them. */

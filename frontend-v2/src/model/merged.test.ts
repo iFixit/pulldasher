@@ -150,5 +150,7 @@ describe('repoChoices', () => {
          'iFixit/pulldasher',
       ]);
       expect(repoChoices(undefined, ['a/b'])).toEqual(['a/b']);
+      // the picked repo rides along with the board's; it's listed once
+      expect(repoChoices(['a/b'], ['c/d', 'a/b', 'c/d'])).toEqual(['a/b', 'c/d']);
    });
 });
