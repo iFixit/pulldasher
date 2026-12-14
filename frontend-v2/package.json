@@ -31,5 +31,9 @@
     "typescript": "^5.7.2",
     "vite": "^6.0.0",
     "vitest": "^2.1.8"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "fsevents": false
   }
 }
