@@ -88,7 +88,7 @@ function dummyDeveloperTeams(pulls: PullData[]): Record<string, string[]> {
    return teams;
 }
 
-export const DUMMY_PROJECT_PREFIX = 'project:';
+export const DUMMY_PROJECT_PREFIX = 'P-';
 
 // The Projects tab reads project labels off the pulls, and the fixture
 // predates them, so each pull gets one here by the theme its title already

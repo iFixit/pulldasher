@@ -257,7 +257,7 @@ async function dummyData({ start, end }: Range, project: string | null): Promise
       loadDummy(),
       dummyPullLinks(),
    ]);
-   const prefix = projectLabelPrefix ?? 'project:';
+   const prefix = projectLabelPrefix ?? 'P-';
    const projectOfPull = (p: typeof pulls[number]) =>
       projectOf(p.labels, prefix, linked[issueKey(p)]);
    const people = pulls.filter(

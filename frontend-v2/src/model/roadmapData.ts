@@ -191,7 +191,7 @@ async function dummyLately(plans: readonly RoadmapItem[]): Promise<Map<string, P
          .filter(p => p.state === 'open')
          .map(p => derive(p, undefined, now, undefined, undefined, policy)),
       people.filter(p => p.state !== 'open'),
-      projectLabelPrefix ?? 'project:',
+      projectLabelPrefix ?? 'P-',
       now,
       linked
    );
