@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { default as debugInit } from '../lib/debug.js';
-import { createPacedRefresh, reportFailures } from '../lib/refresh.js';
+import { createPacedRefresh, reportApiUsage, reportFailures } from '../lib/refresh.js';
 import selectReposArg from '../lib/select-repos-arg.js';
 import db from '../lib/db.js';
 
@@ -11,5 +11,6 @@ const refresh = createPacedRefresh();
 refresh.openPulls(selectReposArg())
    .done(function (result) {
       reportFailures(result);
+      reportApiUsage();
       db.end();
    });
