@@ -89,11 +89,11 @@ describe('mergeTimeBySize', () => {
       const r = mergeTimeBySize(closed);
       expect(r.merged).toBe(4);
       expect(r.sampled).toBe(3);
-      const xs = r.buckets.find(b => b.weight === 'XS')!;
-      expect(xs.count).toBe(2);
-      expect(xs.medianHours).toBe(3); // (2+4)/2
-      expect(r.buckets.find(b => b.weight === 'L')!.count).toBe(1);
-      expect(r.buckets.find(b => b.weight === 'M')!.count).toBe(0);
+      const xs = r.buckets.find(b => b.weight === 'XS');
+      expect(xs?.count).toBe(2);
+      expect(xs?.medianHours).toBe(3); // (2+4)/2
+      expect(r.buckets.find(b => b.weight === 'L')?.count).toBe(1);
+      expect(r.buckets.find(b => b.weight === 'M')?.count).toBe(0);
    });
 
    it('ignores non-merged and non-positive durations', () => {
@@ -249,6 +249,11 @@ describe('ageMix', () => {
       expect(mix.map(b => b.count)).toEqual([1, 1, 1, 1, 1]);
       expect(mix[0].label).toBe('today');
       expect(mix[4].label).toBe('14d+');
+   });
+
+   it('skips a pull whose age is not a number instead of throwing', () => {
+      const mix = ageMix([full({ ageDays: NaN }), full({ ageDays: 1 })]);
+      expect(mix.map(b => b.count)).toEqual([0, 1, 0, 0, 0]);
    });
 });
 

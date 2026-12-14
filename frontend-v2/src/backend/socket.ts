@@ -117,7 +117,8 @@ function liveBackend(): Backend {
             // clears a "live updates lost" a failed attempt left up
             onAuth?.(false);
             onState?.('connected');
-            socket!.emit('authenticate', t.socketToken);
+            // authenticate() only runs from the socket's own connect handler
+            socket?.emit('authenticate', t.socketToken);
          },
          (err: unknown) => {
             // a dead session (redirect/401) is "sign in again", not "retrying";

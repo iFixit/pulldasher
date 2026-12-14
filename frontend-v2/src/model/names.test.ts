@@ -62,7 +62,7 @@ describe('model/names', () => {
       await vi.advanceTimersByTimeAsync(DEBOUNCE_WINDOW);
 
       expect(fetchMock).toHaveBeenCalledTimes(1);
-      const url = fetchMock.mock.calls[0]![0] as string;
+      const url = fetchMock.mock.calls[0]?.[0] as string;
       expect(url).toContain('alice');
       expect(url).toContain('bob');
       expect(getNames()).toEqual({ alice: 'Alice A', bob: null });
