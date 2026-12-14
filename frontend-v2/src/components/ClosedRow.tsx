@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import type { PullData } from '../../../shared/types';
 import { ago, closedEpoch } from '../../../shared/format';
 import { PullTitleLink, RepoRef } from './bits';
@@ -14,13 +14,24 @@ import { ClosedBadgeTrigger } from './StatePopover';
  * Nothing here truncates: the title wraps instead.
  * Memoized like Row: closed rows live in folds that re-render with every
  * publish, but a closed pull's data never changes again.
+ *
+ * `aside` is a fact the row's context adds at the right edge, in a fixed
+ * width so it lines up down a list: the Merged tab's deploy stage. It is
+ * never a control; a closed pull has nothing left to act on.
  */
+export type ClosedPull = Pick<
+   PullData,
+   'repo' | 'number' | 'title' | 'body' | 'merged_at' | 'closed_at' | 'updated_at' | 'user'
+>;
+
 export const ClosedRow = memo(function ClosedRow({
    pull,
    lastSeen,
+   aside,
 }: {
-   pull: PullData;
+   pull: ClosedPull;
    lastSeen?: number;
+   aside?: ReactNode;
 }) {
    const merged = !!pull.merged_at;
    const closedAt = closedEpoch(pull);
@@ -56,6 +67,7 @@ export const ClosedRow = memo(function ClosedRow({
                <span className="tabular-nums">{ago(closedAt)} ago</span>
             </span>
          </span>
+         {aside !== undefined && <span className="w-36 flex-none text-right text-xs">{aside}</span>}
       </div>
    );
 });
