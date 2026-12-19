@@ -2,9 +2,39 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import gitManager from "../lib/git-manager.js";
 import dbManager from "../lib/db-manager.js";
+import graphqlPulls from "../lib/graphql-pulls.js";
 import { createRefresh, findMissingOpenPulls, findStaleOpenPulls } from "../lib/refresh.js";
 
 const githubPull = (repo, number) => ({ number, base: { repo: { full_name: repo } } });
+
+// A GraphQL record as lib/graphql-pulls.js reads one, which parses to itself.
+const record = (repo, number, state = "open") => ({
+  githubPull: { ...githubPull(repo, number), state },
+});
+
+/**
+ * Stand in for GraphQL: `listing(repo)` is the repo's open pulls (or throws),
+ * `read(repo, number)` a pull by number: a state, or null to leave it to REST.
+ * Records which pulls were read by number.
+ */
+function fakeGraphql(t, { listing = () => [], read = () => "closed" } = {}) {
+  const readByNumber = [];
+  t.mock.method(graphqlPulls, "listPulls", async (repo, { onPage }) => {
+    await onPage({ records: listing(repo).map((n) => record(repo, n)), fallbacks: [] });
+  });
+  t.mock.method(graphqlPulls, "getPulls", async (repo, numbers) => {
+    const page = { records: [], fallbacks: [] };
+    for (const number of numbers) {
+      readByNumber.push(`${repo}#${number}`);
+      const state = read(repo, number);
+      if (state) page.records.push(record(repo, number, state));
+      else page.fallbacks.push({ repo, number });
+    }
+    return page;
+  });
+  t.mock.method(graphqlPulls, "parse", (r) => Promise.resolve(r.githubPull));
+  return readByNumber;
+}
 
 test("findStaleOpenPulls keeps DB-open pulls missing from a successful listing", () => {
   const dbOpenPulls = [
@@ -37,10 +67,15 @@ test("findMissingOpenPulls keeps listed pulls the DB doesn't hold as open", () =
 // A pull whose close webhook was lost stays open in the DB. openPulls refetches it,
 // skipping repos whose listing failed and reporting a refetch that fails.
 test("openPulls refetches pulls the DB holds as open that GitHub no longer lists", async (t) => {
-  t.mock.method(gitManager, "getOpenPulls", (repo) => {
-    if (repo === "test/repo-b") return Promise.reject(new Error("transient 502"));
-    return Promise.resolve(repo === "test/repo-a" ? [githubPull(repo, 1)] : []);
+  const readByNumber = fakeGraphql(t, {
+    listing: (repo) => {
+      if (repo === "test/repo-b") throw new Error("transient 502");
+      return repo === "test/repo-a" ? [1] : [];
+    },
+    // GraphQL can't answer for #4, and REST then fails too
+    read: (repo, number) => (number === 4 ? null : "closed"),
   });
+  t.mock.method(console, "error", () => {});
   t.mock.method(dbManager, "getOpenPullIds", () =>
     Promise.resolve([
       { repo: "test/repo-a", number: 1 },
@@ -52,8 +87,7 @@ test("openPulls refetches pulls the DB holds as open that GitHub no longer lists
   const fetched = [];
   t.mock.method(gitManager, "getPull", (repo, number) => {
     fetched.push(`${repo}#${number}`);
-    if (number === 4) return Promise.reject(new Error("transient 500"));
-    return Promise.resolve({ ...githubPull(repo, number), state: "closed" });
+    return Promise.reject(new Error("transient 500"));
   });
   const saved = [];
   t.mock.method(gitManager, "parse", (response) => Promise.resolve(response));
@@ -64,7 +98,8 @@ test("openPulls refetches pulls the DB holds as open that GitHub no longer lists
 
   const result = await createRefresh().openPulls();
 
-  assert.deepEqual(fetched, ["test/repo-a#2", "test/repo-c#4"]);
+  assert.deepEqual(readByNumber, ["test/repo-a#2", "test/repo-c#4"]);
+  assert.deepEqual(fetched, ["test/repo-c#4"]);
   assert.deepEqual(saved, ["test/repo-a#1", "test/repo-a#2"]);
   assert.deepEqual(result, {
     failedRepos: ["test/repo-b"],
@@ -75,13 +110,13 @@ test("openPulls refetches pulls the DB holds as open that GitHub no longer lists
 // The server calls openPulls at startup without handling its promise, so a DB
 // failure while looking for stale pulls must not reject.
 test("openPulls still resolves when the DB can't list open pulls", async (t) => {
-  t.mock.method(gitManager, "getOpenPulls", () => Promise.resolve([]));
+  const readByNumber = fakeGraphql(t);
   t.mock.method(dbManager, "getOpenPullIds", () => Promise.reject(new Error("db down")));
-  const getPull = t.mock.method(gitManager, "getPull", () => Promise.resolve(null));
+  t.mock.method(console, "error", () => {});
 
   const result = await createRefresh().openPulls();
 
-  assert.equal(getPull.mock.callCount(), 0);
+  assert.deepEqual(readByNumber, []);
   assert.deepEqual(result, { failedRepos: [], failedItems: [] });
 });
 
@@ -102,12 +137,8 @@ test("reconcileOpenPulls refetches stale open pulls in repos outside config.repo
       { repo: "test/gone", number: 7 },
     ])
   );
-  const fetched = [];
-  t.mock.method(gitManager, "getPull", (repo, number) => {
-    fetched.push(`${repo}#${number}`);
-    return Promise.resolve({ ...githubPull(repo, number), state: "closed" });
-  });
-  t.mock.method(gitManager, "parse", (response) => Promise.resolve(response));
+  t.mock.method(console, "error", () => {});
+  const readByNumber = fakeGraphql(t);
   t.mock.method(dbManager, "updateAllPullData", () => Promise.resolve());
 
   const result = await createRefresh().reconcileOpenPulls();
@@ -119,6 +150,34 @@ test("reconcileOpenPulls refetches stale open pulls in repos outside config.repo
     "test/repo-b",
     "test/repo-c",
   ]);
-  assert.deepEqual(fetched, ["Test/Untracked#5"]);
+  assert.deepEqual(readByNumber, ["Test/Untracked#5"]);
   assert.deepEqual(result, { failedRepos: ["test/gone"], failedItems: [] });
+});
+
+// A pull open on GitHub that the DB doesn't hold open is read by number, a
+// batch per repo, not listed again.
+test("reconcileOpenPulls reads the pulls the DB is missing a GraphQL batch per repo", async (t) => {
+  t.mock.method(gitManager, "getOpenPulls", (repo) =>
+    Promise.resolve(
+      repo === "test/repo-a" ? [githubPull(repo, 1), githubPull(repo, 2)] : []
+    )
+  );
+  t.mock.method(dbManager, "getOpenPullIds", () => Promise.resolve([]));
+  const batches = [];
+  t.mock.method(graphqlPulls, "getPulls", async (repo, numbers) => {
+    batches.push(`${repo} ${numbers.join(",")}`);
+    return { records: numbers.map((n) => record(repo, n)), fallbacks: [] };
+  });
+  t.mock.method(graphqlPulls, "parse", (r) => Promise.resolve(r.githubPull));
+  const saved = [];
+  t.mock.method(dbManager, "updateAllPullData", (pull) => {
+    saved.push(`${pull.base.repo.full_name}#${pull.number}`);
+    return Promise.resolve();
+  });
+
+  const result = await createRefresh().reconcileOpenPulls();
+
+  assert.deepEqual(batches, ["test/repo-a 1,2"]);
+  assert.deepEqual(saved, ["test/repo-a#1", "test/repo-a#2"]);
+  assert.deepEqual(result, { failedRepos: [], failedItems: [] });
 });
