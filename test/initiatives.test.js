@@ -369,7 +369,7 @@ test('an initiative with a finished plan whose PRs are still open does not close
          cr_req: 1,
          qa_req: 1,
       };
-      const labels = [new Label({ name: 'project:hub' }, 41, 'test/repo-a', 'alice')];
+      const labels = [new Label({ name: 'P-hub' }, 41, 'test/repo-a', 'alice')];
       pullManager.updatePull(Pull.getFromDB(row, [], [], [], [], labels));
       const refused = await call('PATCH', `/initiatives/${id}`, { status: 'done' });
       assert.equal(refused.status, 409);
@@ -443,7 +443,7 @@ test('filing into Not tracked sets the growth check’s start, and its undo puts
    const now = Math.floor(Date.now() / 1000);
    const DAY = 86400;
    prs = [
-      ...Array.from({ length: 5 }, () => ({ title: 'project:ops-ci', date: now - 40 * DAY })),
+      ...Array.from({ length: 5 }, () => ({ title: 'P-ops-ci', date: now - 40 * DAY })),
       // an issue's label isn't counted: lib/initiatives.js joins pulls
    ];
    // with no baseline sent, its PR count now
@@ -458,7 +458,7 @@ test('filing into Not tracked sets the growth check’s start, and its undo puts
    assert.equal(loaded.body.home.baseline_prs, 40);
    // three PRs later, Keep: the old baseline plus the PRs since it was set
    filings[0].set_at = now - 10 * DAY;
-   prs.push(...Array.from({ length: 3 }, () => ({ title: 'project:ops-ci', date: now - DAY })));
+   prs.push(...Array.from({ length: 3 }, () => ({ title: 'P-ops-ci', date: now - DAY })));
    const keep = await call('PUT', '/initiatives/file', {
       project: 'ops-ci',
       initiative: 'not-tracked',
@@ -541,7 +541,7 @@ test('every API write is one open boards hear about, initiatives included', () =
 test('a slug in other case files the project as its label spells it', async () => {
    await make('site-speed');
    await make('b');
-   prs = [{ title: 'project:site-speed', date: 1 }];
+   prs = [{ title: 'P-site-speed', date: 1 }];
    const filed = await call('PUT', '/initiatives/file', {
       project: 'Site-Speed',
       initiative: 'Site-Speed',
@@ -566,9 +566,9 @@ test('a slug in other case files the project as its label spells it', async () =
 
 test('a project Not tracked by its repos stays out of Unsorted, except on an undo', async () => {
    await make('not-tracked', { kind: 'untracked' });
-   prs = [{ title: 'project:deploys', date: 1, repo: 'iFixit/ops' }];
+   prs = [{ title: 'P-deploys', date: 1, repo: 'iFixit/ops' }];
    await call('PUT', '/initiatives/file', { project: 'deploys', initiative: 'not-tracked' });
-   const opts = { prefix: 'project:', expect: 'not-tracked', untrackedRepos: ['ops'] };
+   const opts = { prefix: 'P-', expect: 'not-tracked', untrackedRepos: ['ops'] };
    const refused = await fileProject('deploys', null, 'kyle', opts);
    assert.equal(refused.untracked, true);
    assert.equal(filings.length, 1);
@@ -592,17 +592,17 @@ test('a baseline past what the column holds is refused', async () => {
 test('the growth check counts no drafts and no bots, the same on both sides', async () => {
    const now = Math.floor(Date.now() / 1000);
    prs = [
-      { title: 'project:ops', date: now, owner: 'dana' },
-      { title: 'project:ops', date: now, owner: 'dana', draft: 1 },
-      { title: 'project:ops', date: now, owner: 'fixture-bot' },
+      { title: 'P-ops', date: now, owner: 'dana' },
+      { title: 'P-ops', date: now, owner: 'dana', draft: 1 },
+      { title: 'P-ops', date: now, owner: 'fixture-bot' },
       ...Array.from({ length: 30 }, () => ({
-         title: 'project:ops',
+         title: 'P-ops',
          date: now,
          owner: 'renovate[bot]',
       })),
    ];
-   assert.equal(await prCount('project:', 'ops'), 1);
-   const grown = await grownSlugs({ prefix: 'project:' }, [], new Set(['ops']));
+   assert.equal(await prCount('P-', 'ops'), 1);
+   const grown = await grownSlugs({ prefix: 'P-' }, [], new Set(['ops']));
    assert.equal(grown.size, 0);
 });
 

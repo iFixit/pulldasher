@@ -20,18 +20,18 @@ const row = (number, over = {}) => ({
 
 test('each PR lands in its project by the one rule, with who labeled it', () => {
    const labeled = [
-      { ...row(1), title: 'project:alpha', label_user: 'dana', label_date: 1100 },
+      { ...row(1), title: 'P-alpha', label_user: 'dana', label_date: 1100 },
       // a real project before misc
-      { ...row(2), title: 'project:misc', label_user: 'dana', label_date: 1100 },
-      { ...row(2), title: 'project:beta', label_user: 'erin', label_date: 1200 },
+      { ...row(2), title: 'P-misc', label_user: 'dana', label_date: 1100 },
+      { ...row(2), title: 'P-beta', label_user: 'erin', label_date: 1200 },
       // left out: a bot's PR, a draft, a one-off
-      { ...row(3, { owner: 'fixture-bot' }), title: 'project:alpha' },
-      { ...row(4, { draft: 1 }), title: 'project:alpha' },
-      { ...row(5), title: 'project:misc' },
+      { ...row(3, { owner: 'fixture-bot' }), title: 'P-alpha' },
+      { ...row(4, { draft: 1 }), title: 'P-alpha' },
+      { ...row(5), title: 'P-misc' },
    ];
    // no label: it joins alpha by the issue it links, labeled by nobody
    const linked = [row(6, { ready_at: 1500 })];
-   const out = projectPullsFrom(labeled, linked, 'project:', { 'test/repo-a#6': ['alpha'] });
+   const out = projectPullsFrom(labeled, linked, 'P-', { 'test/repo-a#6': ['alpha'] });
    assert.deepEqual(
       [...out].map(([slug, prs]) => [slug, prs.map(p => [p.number, p.labeledBy])]),
       [
@@ -56,7 +56,7 @@ test('the examples put a person’s labels first, then the job’s, newest first
    // every PR in alpha, labeled by whom and when
    const labeled = (number, at, user, over = {}) => ({
       ...row(number, { date: at, ...over }),
-      title: 'project:alpha',
+      title: 'P-alpha',
       label_user: user,
       label_date: at,
    });
@@ -75,7 +75,7 @@ test('the examples put a person’s labels first, then the job’s, newest first
       ],
       // no label: joins by a link, never an example
       [row(8, { date: 40 * day })],
-      'project:',
+      'P-',
       { 'test/repo-a#8': ['alpha'] },
       runs
    ).get('alpha');

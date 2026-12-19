@@ -200,7 +200,7 @@ test("a pull whose conflict state changed since the board read it is refreshed",
 
 test("a pull labeled since the board read it is refreshed", () => {
   assert.deepEqual(
-    due([shown()], [listed({ labels: ["size: S", "project:x"] })]),
+    due([shown()], [listed({ labels: ["size: S", "P-x"] })]),
     ["test/repo-a#1 labels"]
   );
 });

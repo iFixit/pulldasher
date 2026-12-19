@@ -9,7 +9,7 @@ export { MISC_SLUG, projectOf, projectSlugs } from './projectLabel';
 
 /**
  * Projects: what the open PRs add up to. A PR joins a project through one
- * label, `<prefix><slug>` (`project:workbench`), or with no label by linking
+ * label, `<prefix><slug>` (`P-workbench`), or with no label by linking
  * one of the project's issues ("Parts of #N"), and a project's own record
  * is a GitHub issue carrying the same label: its title is the name, its
  * assignee the lead, its milestone the rough target, `parent:<slug>` labels
@@ -23,7 +23,7 @@ export { MISC_SLUG, projectOf, projectSlugs } from './projectLabel';
  * /api/v1/projects + /api/v1/people, so the tab and the API can't disagree.
  */
 
-export const DEFAULT_PROJECT_PREFIX = 'project:';
+export const DEFAULT_PROJECT_PREFIX = 'P-';
 export const PARENT_PREFIX = 'parent:';
 export const ONGOING_LABEL = 'ongoing';
 /** a merge this recent keeps a project on Today */

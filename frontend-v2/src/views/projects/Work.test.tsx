@@ -51,7 +51,7 @@ function render(): HTMLDivElement {
       createRoot(host).render(
          <ProjectWorkSections
             slug="drafts-test"
-            label="project:drafts-test"
+            label="P-drafts-test"
             plans={[]}
             planned={null}
             closed={null}

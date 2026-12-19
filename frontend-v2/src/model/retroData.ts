@@ -49,7 +49,7 @@ async function dummyRetro({ start, end }: Range): Promise<RetroData> {
       loadDummy(),
       dummyPullLinks(),
    ]);
-   const prefix = projectLabelPrefix ?? 'project:';
+   const prefix = projectLabelPrefix ?? 'P-';
    const from = dayStart(start) ?? 0;
    const to = (dayStart(end) ?? from) + 86400;
    // days on a draft aren't days on a project yet, as the server counts them
