@@ -37,6 +37,14 @@ statistics-gathering and some sorting and filtering.
 
 6. `docker run --name="test-pulldasher" --publish 8080:8080 -d pulldasher`
 
+### Upgrading
+
+Run `bin/migrate-missing` in the new image before switching to the new version. Check the table
+sizes first and run it at a quiet time: each `ALTER` copies its table and blocks writes. After
+the bigint id migrations (0043-0045), run `bin/repair-clamped-ids` to list the rows an old
+id clamp left, then `bin/repair-clamped-ids --apply`, which refreshes the affected pulls (any
+repo in the DB) and then deletes those rows.
+
 ## Use
 
 Pulldasher is driven by tags in pull requests and pull comments. Normally, it

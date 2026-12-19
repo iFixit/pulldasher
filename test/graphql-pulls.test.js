@@ -575,3 +575,81 @@ test("an open pull's unknown mergeability is asked again, then read over REST", 
     ["GET /repos/test/repo-a/pulls/2"]
   );
 });
+
+test("listPulls counts a null node it has no number for as dropped", async (t) => {
+  fakeGithub(t, {
+    graphql: () => ({
+      data: {
+        rateLimit: rateLimit(),
+        repository: {
+          pullRequests: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: [node(1), null],
+          },
+        },
+      },
+    }),
+  });
+  const pages = [];
+
+  await listPulls("test/repo-a", { onPage: async (page) => pages.push(page) });
+
+  assert.equal(pages[0].records.length, 1);
+  assert.deepEqual(pages[0].fallbacks, []);
+  assert.equal(pages[0].dropped, 1);
+});
+
+test("a null repository sends every number to REST instead of throwing", async (t) => {
+  fakeGithub(t, {
+    graphql: () => ({ data: { rateLimit: rateLimit(), repository: null } }),
+  });
+
+  const { records, fallbacks } = await getPulls("test/repo-a", [1, 2]);
+
+  assert.deepEqual(records, []);
+  assert.deepEqual(fallbacks, [
+    { repo: "test/repo-a", number: 1 },
+    { repo: "test/repo-a", number: 2 },
+  ]);
+});
+
+test("an EXPECTED status is written as pending, which the enum accepts", async (t) => {
+  const context = (state, name) => ({
+    state,
+    description: "d",
+    targetUrl: null,
+    context: name,
+    createdAt: "2026-12-01T00:00:00Z",
+  });
+  const base = node(1).headCommit.nodes[0].commit;
+  fakeGithub(t, {
+    graphql: () => ({
+      data: {
+        rateLimit: rateLimit(),
+        repository: {
+          p0: node(1, {
+            headCommit: {
+              nodes: [
+                {
+                  commit: {
+                    ...base,
+                    status: {
+                      contexts: [context("EXPECTED", "a"), context("SUCCESS", "b")],
+                    },
+                  },
+                },
+              ],
+            },
+          }),
+        },
+      },
+    }),
+  });
+
+  const [record] = (await getPulls("test/repo-a", [1])).records;
+
+  assert.deepEqual(
+    record.fetched.commitStatuses.map((s) => s.state),
+    ["pending", "success"]
+  );
+});

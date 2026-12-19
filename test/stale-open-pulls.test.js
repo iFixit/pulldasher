@@ -181,3 +181,16 @@ test("reconcileOpenPulls reads the pulls the DB is missing a GraphQL batch per r
   assert.deepEqual(saved, ["test/repo-a#1", "test/repo-a#2"]);
   assert.deepEqual(result, { failedRepos: [], failedItems: [] });
 });
+
+test("allPulls reports a null node GraphQL gave no number for, without keeping the listing", async (t) => {
+  t.mock.method(graphqlPulls, "listPulls", async (repo, { onPage }) => {
+    await onPage({ records: [record(repo, 1)], fallbacks: [], dropped: 1 });
+  });
+  t.mock.method(graphqlPulls, "parse", (r) => Promise.resolve(r.githubPull));
+  t.mock.method(dbManager, "updateAllPullData", async () => {});
+  t.mock.method(console, "error", () => {});
+
+  const result = await createRefresh().allPulls([{ name: "test/repo-a" }]);
+
+  assert.deepEqual(result.failedItems, [{ repo: "test/repo-a", number: "unknown" }]);
+});

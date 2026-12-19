@@ -8,31 +8,31 @@
  * overwrote the last, and signatures pointed at that one id. Migrations
  * 0043-0045 make the columns bigints; this clears what the clamp left.
  *
+ * Deploy order: bin/migrate-missing first, before switching to the new
+ * version. Check the table sizes and run it at a quiet time: each ALTER
+ * copies its table and blocks writes. Then this script without --apply,
+ * then with it.
+ *
  * Run it with the instance's config after those migrations are in:
  *
  *   docker exec pulldasher bin/repair-clamped-ids [--apply]
  *
- * It lists the clamped rows, when they start, and the configured repos with
- * pulls updated since then. With --apply it deletes the clamped rows (each
- * is wrong: it holds only the last comment or review written to it) and
- * prints the refresh that rewrites them with their real ids, which it
- * leaves to be run by hand:
- *
- *   docker exec pulldasher bin/refresh-all-pulls <repo ...>
+ * It lists the pulls that own a clamped row, plus the pulls updated since
+ * 30 days before the earliest one in the same repos (the pulls whose rows
+ * the clamp overwrote), in any repo the DB holds. With --apply it refreshes
+ * exactly those pulls by number, which rewrites them with their real ids,
+ * and then deletes the clamped rows (each is wrong: it holds only the last
+ * comment or review written to it). If a pull fails to refresh nothing is
+ * deleted; rerun it.
  *
  * Without --apply it changes nothing.
  */
-import config from '../lib/config-loader.js';
 import db from '../lib/db.js';
+import { createPacedRefresh, reportApiUsage } from '../lib/refresh.js';
+import { repairClampedIds } from '../lib/repair-clamped-ids.js';
 import { missingMigrations } from '../lib/schema-check.js';
 
 const apply = process.argv.includes('--apply');
-const CLAMPED = 4294967295;
-const TABLES = [
-   ['comments', 'comment_id'],
-   ['reviews', 'review_id'],
-   ['pull_signatures', 'comment_id'],
-];
 
 try {
    const missing = (await missingMigrations()).filter(f => /bigint/.test(f));
@@ -41,46 +41,9 @@ try {
       console.error('Apply %s first (bin/migrate-missing).', missing.join(', '));
       process.exitCode = 1;
    } else {
-      let since = null;
-      for (const [table, column] of TABLES) {
-         const [row] = await db.query(
-            `SELECT COUNT(*) AS n, MIN(\`date\`) AS since FROM \`${table}\` WHERE \`${column}\` = ?`,
-            [CLAMPED]
-         );
-         console.log('%s: %s rows with %s = %s', table, row.n, column, CLAMPED);
-         if (row.since && (since === null || row.since < since)) since = row.since;
-      }
-      if (since === null) {
-         console.log('Nothing is clamped.');
-      } else {
-         // the earliest clamped row is the latest write to its key, so go back
-         // a little further than it to catch the first overwritten ones
-         const from = since - 30 * 24 * 3600;
-         const configured = new Set(config.repos.map(r => r.name));
-         const rows = await db.query(
-            'SELECT `repo`, COUNT(*) AS n FROM pulls WHERE `date_updated` >= ? GROUP BY `repo` ORDER BY `repo`',
-            [from]
-         );
-         const repos = rows.filter(r => configured.has(r.repo));
-         console.log(
-            'Pulls updated since %s in configured repos:',
-            new Date(from * 1000).toISOString().slice(0, 10)
-         );
-         repos.forEach(r => console.log('  %s: %s', r.repo, r.n));
-         if (apply) {
-            for (const [table, column] of TABLES) {
-               const result = await db.query(
-                  `DELETE FROM \`${table}\` WHERE \`${column}\` = ?`,
-                  [CLAMPED]
-               );
-               console.log('Deleted %s rows from %s.', result.affectedRows, table);
-            }
-            console.log('Now refresh those repos to rewrite them with real ids:');
-         } else {
-            console.log('Dry run: rerun with --apply to delete them, then refresh:');
-         }
-         console.log('  bin/refresh-all-pulls %s', repos.map(r => r.repo).join(' '));
-      }
+      const { ok } = await repairClampedIds({ db, refresh: createPacedRefresh(), apply });
+      if (apply) reportApiUsage();
+      if (!ok) process.exitCode = 1;
    }
 } finally {
    db.end();
