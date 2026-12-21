@@ -40,10 +40,33 @@ statistics-gathering and some sorting and filtering.
 ### Upgrading
 
 Run `bin/migrate-missing` in the new image before switching to the new version. Check the table
-sizes first and run it at a quiet time: each `ALTER` copies its table and blocks writes. After
-the bigint id migrations (0043-0045), run `bin/repair-clamped-ids` to list the rows an old
-id clamp left, then `bin/repair-clamped-ids --apply`, which refreshes the affected pulls (any
-repo in the DB) and then deletes those rows.
+sizes first and run it at a quiet time: each `ALTER` copies its table and blocks writes.
+
+GitHub's comment and review ids passed 2^32 in 2026, while the columns holding them were
+`int unsigned`. The bigint migrations (0043-0045) fix the columns; what the old ones left
+depends on MySQL's `sql_mode` at the time. Outside strict mode each new id was clamped to
+4294967295, so a repo's new comments and reviews overwrote one row. In strict mode
+(`STRICT_TRANS_TABLES`) they were refused instead, and never saved. In order:
+
+1. Check the sizes of `comments`, `reviews` and `pull_signatures`:
+   `SELECT table_name, table_rows, ROUND(data_length / 1048576) AS mb FROM information_schema.tables WHERE table_schema = DATABASE();`
+2. At a quiet time, `bin/migrate-missing` in the new image.
+3. Switch to the new version.
+4. `bin/repair-clamped-ids` lists what the clamp left and changes nothing: the clamped rows,
+   when each kind's ids passed 2^32 (read from the newest rows under 2^32), and the pulls the
+   DB names. It says so when MySQL is strict.
+5. `bin/repair-clamped-ids --apply` also asks GitHub for every pull in those repos updated
+   since then, refreshes them all, and then deletes the clamped rows. Rows owned by an issue,
+   or with no repo, are deleted without a refresh. Any failure deletes nothing: rerun it, and
+   the pulls already refreshed are skipped. Pulls or repos GitHub can't find or refuses are
+   listed; once you've checked them, `--apply --skip-unreachable` goes on without them.
+   `--since=YYYY-MM-DD` sets the start by hand when the data can't give one. The progress
+   file is in the container's temp folder, so run it with `docker exec` in the running
+   container (or point `--state=FILE` at a mounted folder).
+
+If MySQL was strict while the columns were `int`, nothing is clamped but those comments,
+reviews and signatures are missing: run `bin/refresh-all-pulls` once after step 3 to read
+every pull back.
 
 ## Use
 

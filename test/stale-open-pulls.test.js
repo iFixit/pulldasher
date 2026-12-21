@@ -194,3 +194,46 @@ test("allPulls reports a null node GraphQL gave no number for, without keeping t
 
   assert.deepEqual(result.failedItems, [{ repo: "test/repo-a", number: "unknown" }]);
 });
+
+// The clamped-id repair refreshes thousands of pulls by number: each batch is
+// saved before the next is read, the caller hears about each one, and a pull
+// GitHub answers 404 for is told apart from one that failed for a while.
+test("numbers saves a batch at a time and says which failures are unreachable", async (t) => {
+  const order = [];
+  t.mock.method(graphqlPulls, "getPulls", async (repo, numbers) => {
+    order.push(`read ${numbers.join(",")}`);
+    return {
+      records: numbers.filter((n) => n !== 60 && n !== 61).map((n) => record(repo, n)),
+      fallbacks: numbers.filter((n) => n === 60 || n === 61).map((number) => ({ repo, number })),
+    };
+  });
+  t.mock.method(graphqlPulls, "parse", (r) => Promise.resolve(r.githubPull));
+  t.mock.method(gitManager, "getPull", (repo, number) =>
+    Promise.reject(
+      number === 60
+        ? Object.assign(new Error("Not Found"), { status: 404 })
+        : Object.assign(new Error("API rate limit exceeded"), { status: 403 })
+    )
+  );
+  t.mock.method(dbManager, "updateAllPullData", async (pull) => {
+    order.push(`save ${pull.number}`);
+  });
+  t.mock.method(console, "error", () => {});
+  const pulls = Array.from({ length: 62 }, (_, i) => ({ repo: "test/repo-a", number: i + 1 }));
+  const batches = [];
+
+  const { failedItems } = await createRefresh().numbers(pulls, {
+    onBatch: async ({ repo, numbers, failed }) =>
+      batches.push(`${repo} ${numbers.length} ${failed.map((f) => f.number).join(",")}`),
+  });
+
+  const reads = order.filter((step) => step.startsWith("read"));
+  assert.equal(reads.length, 3);
+  // the first batch is saved before the second is read
+  assert.ok(order.indexOf("save 25") < order.indexOf(reads[1]));
+  assert.deepEqual(batches, ["test/repo-a 25 ", "test/repo-a 25 ", "test/repo-a 12 60,61"]);
+  assert.deepEqual(failedItems, [
+    { repo: "test/repo-a", number: 60, status: 404, unreachable: true },
+    { repo: "test/repo-a", number: 61, status: 403 },
+  ]);
+});

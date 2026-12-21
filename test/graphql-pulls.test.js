@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import gitManager from "../lib/git-manager.js";
-import graphqlPulls, { getPulls, listPulls } from "../lib/graphql-pulls.js";
+import graphqlPulls, { getPulls, listPulls, listUpdatedSince } from "../lib/graphql-pulls.js";
 import { rememberHints } from "../lib/input-hints.js";
 import { createPacer } from "../lib/pacer.js";
 import DBPull from "../models/db_pull.js";
@@ -651,5 +651,83 @@ test("an EXPECTED status is written as pending, which the enum accepts", async (
   assert.deepEqual(
     record.fetched.commitStatuses.map((s) => s.state),
     ["pending", "success"]
+  );
+});
+
+// The repair of clamped ids reads which pulls changed since the clamp began
+// by GitHub's updatedAt: comment and review webhooks never touch the DB's
+// date_updated. Newest first, it stops at the first pull older than that.
+test("listUpdatedSince reads numbers newest first and stops at the first older pull", async (t) => {
+  const asked = [];
+  fakeGithub(t, {
+    graphql: ({ query, variables }) => {
+      asked.push(variables.after);
+      assert.match(query, /orderBy: \{ field: UPDATED_AT, direction: DESC \}/);
+      const nodes = variables.after
+        ? [
+            { number: 3, updatedAt: "2026-05-01T00:00:00Z" },
+            { number: 1, updatedAt: "2026-03-01T00:00:00Z" },
+          ]
+        : [
+            { number: 9, updatedAt: "2026-07-01T00:00:00Z" },
+            { number: 4, updatedAt: "2026-06-01T00:00:00Z" },
+          ];
+      return {
+        data: {
+          rateLimit: rateLimit(),
+          repository: {
+            pullRequests: {
+              pageInfo: { hasNextPage: true, endCursor: "c" + asked.length },
+              nodes,
+            },
+          },
+        },
+      };
+    },
+  });
+
+  const numbers = await listUpdatedSince(
+    "test/repo-a",
+    Date.parse("2026-04-01T00:00:00Z") / 1000,
+    { sleep: async () => {} }
+  );
+
+  assert.deepEqual(numbers, [9, 4, 3]);
+  assert.deepEqual(asked, [null, "c1"]);
+});
+
+test("listUpdatedSince marks a repo GitHub can't find as unreachable", async (t) => {
+  fakeGithub(t, {
+    graphql: () => ({
+      data: { rateLimit: rateLimit(), repository: null },
+      errors: [{ type: "NOT_FOUND", path: ["repository"], message: "Could not resolve" }],
+    }),
+  });
+
+  await assert.rejects(
+    listUpdatedSince("test/gone", 0, { sleep: async () => {} }),
+    (err) => err.unreachable === true
+  );
+});
+
+test("listUpdatedSince fails, not unreachable, on a partial answer", async (t) => {
+  fakeGithub(t, {
+    graphql: () => ({
+      data: {
+        rateLimit: rateLimit(),
+        repository: {
+          pullRequests: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: [{ number: 2, updatedAt: "2026-07-01T00:00:00Z" }, null],
+          },
+        },
+      },
+      errors: [{ type: "INTERNAL", path: ["repository", "pullRequests", "nodes", 1], message: "oops" }],
+    }),
+  });
+
+  await assert.rejects(
+    listUpdatedSince("test/repo-a", 0, { sleep: async () => {} }),
+    (err) => !err.unreachable
   );
 });

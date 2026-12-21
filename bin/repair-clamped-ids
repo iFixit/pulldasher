@@ -6,33 +6,74 @@
  * `int unsigned`. Outside strict mode MySQL clamped each new id to
  * 4294967295, so every new comment or review in a repo shared one row and
  * overwrote the last, and signatures pointed at that one id. Migrations
- * 0043-0045 make the columns bigints; this clears what the clamp left.
+ * 0043-0045 make the columns bigints; this clears what the clamp left. A
+ * strict server refused those rows instead; this says so, and README.md
+ * ("Upgrading") has the remedy.
  *
- * Deploy order: bin/migrate-missing first, before switching to the new
- * version. Check the table sizes and run it at a quiet time: each ALTER
- * copies its table and blocks writes. Then this script without --apply,
- * then with it.
+ * Deploy order (README.md, "Upgrading"): check the table sizes, run
+ * bin/migrate-missing at a quiet time, switch to the new version, run this
+ * without --apply to see what it will do, then with it.
  *
- * Run it with the instance's config after those migrations are in:
+ *   docker exec pulldasher bin/repair-clamped-ids [--apply] [--skip-unreachable]
+ *      [--since=YYYY-MM-DD] [--state=FILE]
  *
- *   docker exec pulldasher bin/repair-clamped-ids [--apply]
+ * It finds the repos with a clamped row and when the clamp began (from the
+ * newest rows whose ids are under 2^32). With --apply it asks GitHub for
+ * every pull in those repos updated since then, adds the open ones and the
+ * ones the DB holds a row dated since then, refreshes them all a batch at a
+ * time, and only then deletes the clamped rows (each is wrong: it holds only
+ * the last comment or review written to it). Rows owned by an issue, or with
+ * no repo, are deleted without a refresh.
  *
- * It lists the pulls that own a clamped row, plus the pulls updated since
- * 30 days before the earliest one in the same repos (the pulls whose rows
- * the clamp overwrote), in any repo the DB holds. With --apply it refreshes
- * exactly those pulls by number, which rewrites them with their real ids,
- * and then deletes the clamped rows (each is wrong: it holds only the last
- * comment or review written to it). If a pull fails to refresh nothing is
- * deleted; rerun it.
+ * Any failure deletes nothing; rerun it, and the pulls already refreshed are
+ * skipped (the state file, by default in the temp folder, remembers them
+ * until a run finishes: so docker exec, not a fresh docker run --rm, or
+ * --state in a mounted folder). Pulls or repos GitHub can't find or refuses are
+ * listed and block the delete until you rerun with --skip-unreachable.
+ * --since sets the start by hand, when the data can't give one.
  *
- * Without --apply it changes nothing.
+ * Without --apply it asks GitHub nothing and changes nothing.
  */
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import db from '../lib/db.js';
 import { createPacedRefresh, reportApiUsage } from '../lib/refresh.js';
-import { repairClampedIds } from '../lib/repair-clamped-ids.js';
+import { createClampStore, fileState, repairClampedIds } from '../lib/repair-clamped-ids.js';
 import { missingMigrations } from '../lib/schema-check.js';
 
-const apply = process.argv.includes('--apply');
+const USAGE =
+   'Usage: repair-clamped-ids [--apply] [--skip-unreachable] [--since=YYYY-MM-DD] [--state=FILE]';
+
+function parseArgs(args) {
+   const options = {
+      apply: false,
+      skipUnreachable: false,
+      since: null,
+      state: join(tmpdir(), 'pulldasher-repair-clamped-ids.json'),
+   };
+   for (const arg of args) {
+      const [name, value] = arg.split(/=(.*)/s);
+      if (name === '--apply' && value === undefined) {
+         options.apply = true;
+      } else if (name === '--skip-unreachable' && value === undefined) {
+         options.skipUnreachable = true;
+      } else if (name === '--since' && /^\d{4}-\d{2}-\d{2}$/.test(value || '')) {
+         options.since = Date.parse(value + 'T00:00:00Z') / 1000;
+         if (Number.isNaN(options.since)) return null;
+      } else if (name === '--state' && value) {
+         options.state = value;
+      } else {
+         return null;
+      }
+   }
+   return options;
+}
+
+const options = parseArgs(process.argv.slice(2));
+if (!options) {
+   console.error(USAGE);
+   process.exit(2);
+}
 
 try {
    const missing = (await missingMigrations()).filter(f => /bigint/.test(f));
@@ -41,10 +82,21 @@ try {
       console.error('Apply %s first (bin/migrate-missing).', missing.join(', '));
       process.exitCode = 1;
    } else {
-      const { ok } = await repairClampedIds({ db, refresh: createPacedRefresh(), apply });
-      if (apply) reportApiUsage();
+      const { ok } = await repairClampedIds({
+         store: createClampStore(db),
+         refresh: createPacedRefresh(),
+         apply: options.apply,
+         skipUnreachable: options.skipUnreachable,
+         since: options.since,
+         state: fileState(options.state),
+      });
+      if (options.apply) reportApiUsage();
       if (!ok) process.exitCode = 1;
    }
+} catch (err) {
+   console.error('repair-clamped-ids failed: %s', (err && err.stack) || err);
+   console.error('Rerun it: the pulls already refreshed are skipped.');
+   process.exitCode = 1;
 } finally {
-   db.end();
+   await db.end();
 }
