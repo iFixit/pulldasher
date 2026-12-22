@@ -17,7 +17,7 @@ describe('fillMonthGaps', () => {
       const filled = fillMonthGaps([], 12, NOW);
       expect(filled).toHaveLength(12);
       expect(filled[0].month).toBe('2025-08');
-      expect(filled.at(-1)!.month).toBe('2026-07');
+      expect(filled.at(-1)?.month).toBe('2026-07');
    });
 
    it('keeps real rows and zero-fills the months missing from them', () => {
@@ -89,7 +89,7 @@ describe('explodeMonthToWeeklySamples', () => {
       expect(samples.every(s => s.value === 4)).toBe(true);
       expect(samples.every(s => s.weight === 1)).toBe(true);
       expect(samples[0].at).toBe(new Date(2026, 6, 1).getTime());
-      expect(samples.at(-1)!.at).toBe(new Date(2026, 6, 31).getTime());
+      expect(samples.at(-1)?.at).toBe(new Date(2026, 6, 31).getTime());
    });
 });
 

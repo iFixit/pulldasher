@@ -25,11 +25,15 @@
     "@tailwindcss/vite": "^4.1.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@vitejs/plugin-react": "^5.2.0",
     "jsdom": "^29.1.1",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.7.2",
-    "vite": "^6.0.0",
-    "vitest": "^2.1.8"
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "fsevents": false
   }
 }

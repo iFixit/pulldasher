@@ -133,7 +133,7 @@ const issueRow = (number, over) => ({
    date_closed: null,
    author: 'gus',
    date_created: at('2026-07-01'),
-   label: 'project:workbench',
+   label: 'P-workbench',
    ...over,
 });
 const LABELED = [
@@ -215,7 +215,7 @@ function fakeQuery(sql, params) {
       return [{ ...LABELED[0], assignee: null, milestone_title: null, milestone_due_on: null }];
    }
    if (sql.startsWith('SELECT l.repo, l.number, l.title, l.date FROM pull_labels')) {
-      return [{ repo: 'iFixit/projects', number: 1, title: 'project:workbench' }];
+      return [{ repo: 'iFixit/projects', number: 1, title: 'P-workbench' }];
    }
    if (sql.includes('FROM `issues` WHERE (`repo`, `number`) IN')) {
       const wanted = new Set(params[0].map(([r, n]) => `${r}#${n}`.toLowerCase()));
@@ -224,8 +224,8 @@ function fakeQuery(sql, params) {
    // the projects' PRs, with their bodies when asked
    if (sql.startsWith('SELECT p.repo, p.number')) {
       return [
-         ...LABELED_PULLS.map(p => ({ ...p, label: 'project:workbench' })),
-         ...tables.printing.map(p => ({ ...p, label: 'project:printing' })),
+         ...LABELED_PULLS.map(p => ({ ...p, label: 'P-workbench' })),
+         ...tables.printing.map(p => ({ ...p, label: 'P-printing' })),
       ].map(p => ({ ...p, body: bodyOf(p, sql, params) }));
    }
    // every PR that links an attached issue, and whether a project's label claims it
@@ -342,7 +342,7 @@ function fakeQuery(sql, params) {
 
 // the board reads issues from the projects repo and the tracked repos
 config.repos.push({ name: 'iFixit/ifixit' });
-const settings = { repo: 'iFixit/projects', prefix: 'project:' };
+const settings = { repo: 'iFixit/projects', prefix: 'P-' };
 
 function fresh() {
    // `printing`: another project's PRs, for a test that has one
@@ -664,7 +664,7 @@ test('a project label put on an issue reads the work again a minute later', asyn
    mock.timers.tick(60 * 1000);
    assert.equal(tables.handReads, 0);
    // just labeled into a project
-   workIssueTouched(settings, 'iFixit/ifixit', 300, [{ name: 'project:workbench' }]);
+   workIssueTouched(settings, 'iFixit/ifixit', 300, [{ name: 'P-workbench' }]);
    mock.timers.tick(60 * 1000);
    // asked while the timer's sync runs: it waits for that one and one more
    await syncWork(settings);
@@ -688,7 +688,7 @@ test('a PR opened or edited with a link a project has reads the work again a min
       await syncWork(settings);
       assert.equal(tables.handReads, 3);
       // in a project by its label, its links may join: read too
-      workPullTouched(settings, 'iFixit/ifixit', 'Parts of #300', [{ name: 'project:workbench' }]);
+      workPullTouched(settings, 'iFixit/ifixit', 'Parts of #300', [{ name: 'P-workbench' }]);
       mock.timers.tick(60 * 1000);
       await syncWork(settings);
       assert.equal(tables.handReads, 5);

@@ -79,13 +79,13 @@ test('projectsFromRows reads name, lead, target, parents and ongoing off the iss
          issueRow({ number: 2, title: 'Not a project' }),
       ],
       [
-         { repo: 'test/projects', number: 1, title: 'project:alpha' },
+         { repo: 'test/projects', number: 1, title: 'P-alpha' },
          { repo: 'test/projects', number: 1, title: 'parent:store' },
          { repo: 'test/projects', number: 1, title: 'parent:checkout' },
          { repo: 'test/projects', number: 1, title: 'ongoing' },
          { repo: 'test/projects', number: 2, title: 'bug' },
       ],
-      'project:',
+      'P-',
       'test/projects'
    );
    assert.deepEqual(projects, [
@@ -117,8 +117,8 @@ test('projectsFromRows reads the issue fields GitHub keeps on the issue', () => 
             field_priority: 'high',
          }),
       ],
-      [{ repo: 'test/projects', number: 4, title: 'project:delta' }],
-      'project:',
+      [{ repo: 'test/projects', number: 4, title: 'P-delta' }],
+      'P-',
       'test/projects'
    );
    assert.deepEqual(p.fields, { start: '2026-10-05', target: '2026-11-27', priority: 'high' });
@@ -141,8 +141,8 @@ test('fieldsFromNodes keeps the start, target and priority, and nothing else', (
 test('projectsFromRows fills created_at and closed_at from the issue dates', () => {
    const projects = projectsFromRows(
       [issueRow({ number: 9, date_created: 1700000000, date_closed: 1700100000 })],
-      [{ repo: 'test/projects', number: 9, title: 'project:gamma' }],
-      'project:',
+      [{ repo: 'test/projects', number: 9, title: 'P-gamma' }],
+      'P-',
       'test/projects'
    );
    assert.equal(projects[0].created_at, new Date(1700000000 * 1000).toISOString());
@@ -164,13 +164,13 @@ test('projectsFromRows keeps the first issue its label went on, open or closed, 
       issueRow({ number: 2, title: 'Old backlog bug', date_created: 100 }),
    ];
    const labels = [
-      { repo: 'test/projects', number: 5, title: 'project:alpha', date: 1000 },
-      { repo: 'test/projects', number: 3, title: 'project:alpha', date: 2000 },
-      { repo: 'test/projects', number: 2, title: 'project:alpha', date: 3000 },
+      { repo: 'test/projects', number: 5, title: 'P-alpha', date: 1000 },
+      { repo: 'test/projects', number: 3, title: 'P-alpha', date: 2000 },
+      { repo: 'test/projects', number: 2, title: 'P-alpha', date: 3000 },
       // another label going on later doesn't count
       { repo: 'test/projects', number: 3, title: 'bug', date: 10 },
    ];
-   const [project] = projectsFromRows(rows, labels, 'project:', 'test/projects');
+   const [project] = projectsFromRows(rows, labels, 'P-', 'test/projects');
    assert.deepEqual([project.name, project.number, project.state], ['Workbench', 5, 'closed']);
 });
 
@@ -182,30 +182,30 @@ test('projectsFromRows names a project only from an issue in the projects repo',
       issueRow({ repo: 'test/repo-b', number: 7, title: 'Only elsewhere' }),
    ];
    const labels = [
-      { repo: 'test/repo-a', number: 40, title: 'project:alpha' },
-      { repo: 'test/projects', number: 3, title: 'project:alpha' },
+      { repo: 'test/repo-a', number: 40, title: 'P-alpha' },
+      { repo: 'test/projects', number: 3, title: 'P-alpha' },
       // label rows match their issue whatever the repo's case
-      { repo: 'TEST/projects', number: 2, title: 'project:alpha' },
-      { repo: 'test/repo-b', number: 7, title: 'project:beta' },
+      { repo: 'TEST/projects', number: 2, title: 'P-alpha' },
+      { repo: 'test/repo-b', number: 7, title: 'P-beta' },
    ];
    // a task labeled elsewhere, even an older one, never names it; among home
    // issues with no day their label went on, the oldest; beta has no home issue
    assert.deepEqual(
-      projectsFromRows(rows, labels, 'project:', 'Test/Projects').map(p => [p.slug, p.name]),
+      projectsFromRows(rows, labels, 'P-', 'Test/Projects').map(p => [p.slug, p.name]),
       [['alpha', 'Home']]
    );
    // with no projects repo, nothing names a project
-   assert.deepEqual(projectsFromRows(rows, labels, 'project:'), []);
+   assert.deepEqual(projectsFromRows(rows, labels, 'P-'), []);
 });
 
 test('projectsFromRows never makes ghost a lead', () => {
    const leads = projectsFromRows(
       [issueRow({ number: 1, assignee: 'ghost' }), issueRow({ number: 2, assignee: null })],
       [
-         { repo: 'test/projects', number: 1, title: 'project:alpha' },
-         { repo: 'test/projects', number: 2, title: 'project:beta' },
+         { repo: 'test/projects', number: 1, title: 'P-alpha' },
+         { repo: 'test/projects', number: 2, title: 'P-beta' },
       ],
-      'project:',
+      'P-',
       'test/projects'
    ).map(p => p.lead);
    assert.deepEqual(leads, [null, null]);
@@ -250,8 +250,8 @@ test('spansFromRows files PRs by label, leaves bots out, falls back to the merge
          { repo: 'test/repo-a', number: 2, owner: 'fixture-bot', date: 100, date_closed: null, date_merged: null },
          { repo: 'test/repo-a', number: 3, owner: 'bob', date: 150, date_closed: null, date_merged: 300 },
       ],
-      [{ repo: 'test/repo-a', number: 1, title: 'project:alpha' }],
-      'project:'
+      [{ repo: 'test/repo-a', number: 1, title: 'P-alpha' }],
+      'P-'
    );
    assert.deepEqual(spans, [
       { author: 'alice', project: 'alpha', opened: 100, closed: 200, merged: true },
@@ -267,7 +267,7 @@ test('spansFromRows leaves drafts out, open or closed as one', () => {
          { repo: 'test/repo-a', number: 3, owner: 'alice', date: 100, date_closed: null, date_merged: null, draft: 0 },
       ],
       [],
-      'project:'
+      'P-'
    );
    assert.deepEqual(spans, [{ author: 'alice', project: null, opened: 100, closed: null, merged: false }]);
 });
@@ -280,10 +280,10 @@ test('spansFromRows files a PR with no project label under the project whose iss
          { repo: 'test/repo-a', number: 3, owner: 'bob', date: 100, date_closed: null, date_merged: null },
       ],
       [
-         { repo: 'test/repo-a', number: 1, title: 'project:alpha' },
-         { repo: 'test/repo-a', number: 3, title: 'project:misc' },
+         { repo: 'test/repo-a', number: 1, title: 'P-alpha' },
+         { repo: 'test/repo-a', number: 3, title: 'P-misc' },
       ],
-      'project:',
+      'P-',
       // keyed as issueKey keys them, the repo lowercased
       { 'test/repo-a#1': ['beta'], 'test/repo-a#2': ['beta', 'gamma'], 'test/repo-a#3': ['gamma'] }
    );
@@ -392,16 +392,16 @@ before(() => {
    // two open PRs in alpha (one person), one unsorted, one bot PR in alpha
    const seed = (row, labels) =>
       pullManager.updatePull(Pull.getFromDB(row, [], [], [], [], labels));
-   seed(pullRow(11, 'alice'), [label('project:alpha', 11)]);
-   seed(pullRow(12, 'alice'), [label('project:alpha', 12)]);
+   seed(pullRow(11, 'alice'), [label('P-alpha', 11)]);
+   seed(pullRow(12, 'alice'), [label('P-alpha', 12)]);
    seed(pullRow(13, 'bob'), []);
-   seed(pullRow(14, 'fixture-bot'), [label('project:alpha', 14)]);
+   seed(pullRow(14, 'fixture-bot'), [label('P-alpha', 14)]);
    // a draft in alpha, and one in no project: listed, counted nowhere
-   seed(pullRow(16, 'alice', { draft: 1 }), [label('project:alpha', 16)]);
+   seed(pullRow(16, 'alice', { draft: 1 }), [label('P-alpha', 16)]);
    seed(pullRow(17, 'dave', { draft: 1 }), []);
    // merged yesterday in alpha: alice's third PR there
    seed(pullRow(15, 'alice', { state: 'closed', date_closed: now - DAY, date_merged: now - DAY }), [
-      label('project:alpha', 15),
+      label('P-alpha', 15),
    ]);
    mock.method(db, 'query', async (sql, params) => {
       if (sql.startsWith('SELECT i.* FROM issues')) {
@@ -412,8 +412,8 @@ before(() => {
       }
       if (sql.startsWith('SELECT l.repo, l.number, l.title, l.date FROM pull_labels')) {
          return [
-            { repo: 'test/projects', number: 7, title: 'project:alpha' },
-            { repo: 'test/projects', number: 8, title: 'project:beta' },
+            { repo: 'test/projects', number: 7, title: 'P-alpha' },
+            { repo: 'test/projects', number: 8, title: 'P-beta' },
          ];
       }
       // loadTimeSpent: alice opens her PR 11 and comments on bob's 13 on one
@@ -442,8 +442,8 @@ before(() => {
       }
       if (sql.startsWith('SELECT repo, number, title FROM pull_labels')) {
          return [
-            { repo: 'test/repo-a', number: 11, title: 'project:alpha' },
-            { repo: 'test/repo-a', number: 15, title: 'project:alpha' },
+            { repo: 'test/repo-a', number: 11, title: 'P-alpha' },
+            { repo: 'test/repo-a', number: 15, title: 'P-alpha' },
          ];
       }
       if (sql.startsWith('SELECT s.user AS reviewer')) {
@@ -482,7 +482,7 @@ before(() => {
             date: now - 3 * DAY,
             state: 'open',
             draft: 0,
-            title: 'project:alpha',
+            title: 'P-alpha',
             ...over,
          });
          return [
@@ -508,7 +508,7 @@ before(() => {
       // alpha's own issue carries its label; its side names #11, on the
       // board, and #99, which isn't
       if (sql.includes('l.date AS labeled_at')) {
-         return [{ repo: 'test/projects', number: 7, title: 'Alpha work', label: 'project:alpha' }];
+         return [{ repo: 'test/projects', number: 7, title: 'Alpha work', label: 'P-alpha' }];
       }
       if (sql.startsWith('SELECT `issue_repo`')) {
          return [11, 99].map(n => ({
@@ -624,7 +624,7 @@ test('/api/v1/people carries team and review counts, and a reviewer with no PRs 
 test('/projects-data sends the registry and the window, and 400s a bad window', async () => {
    const ok = await get('/projects-data?start=2026-09-01&end=2026-09-29');
    assert.equal(ok.status, 200);
-   assert.equal(ok.body.label_prefix, 'project:');
+   assert.equal(ok.body.label_prefix, 'P-');
    assert.deepEqual(
       ok.body.projects.map(p => p.slug),
       ['alpha', 'beta']
@@ -638,12 +638,12 @@ test('/projects-data sends the registry and the window, and 400s a bad window', 
 
 test('todayFromBoard files a PR with no project label under the project whose issue it links', () => {
    const projects = [{ slug: 'alpha', state: 'open' }];
-   const before = todayFromBoard(pullManager.getPulls(), projects, 'project:', NOW);
+   const before = todayFromBoard(pullManager.getPulls(), projects, 'P-', NOW);
    assert.deepEqual(
       before.unsorted.map(d => d.data.number),
       [13]
    );
-   const today = todayFromBoard(pullManager.getPulls(), projects, 'project:', NOW, {
+   const today = todayFromBoard(pullManager.getPulls(), projects, 'P-', NOW, {
       'test/repo-a#13': ['alpha'],
    });
    assert.deepEqual(today.unsorted, []);
@@ -896,7 +896,7 @@ const filingRow = (project, initiative_id, over = {}) => ({
    ...over,
 });
 /** `n` PRs labeled for `slug`, opened at `at` */
-const prsOf = (slug, n, at) => Array.from({ length: n }, () => ({ title: `project:${slug}`, date: at }));
+const prsOf = (slug, n, at) => Array.from({ length: n }, () => ({ title: `P-${slug}`, date: at }));
 
 // what the controllers keep of initiatives (controllers/roadmap.js
 // trackedNow) is read again for each fixture, as a write makes it be
@@ -967,11 +967,11 @@ test('a project whose PRs are all in an untrackedRepos repo is not tracked until
    config.projects.untrackedRepos = ['repo-a'];
    try {
       labelRepos = [
-         { title: 'project:alpha', repo: 'test/repo-a' },
-         { title: 'project:beta', repo: 'test/repo-a' },
-         { title: 'project:beta', repo: 'test/repo-b' },
-         { title: 'project:misc', repo: 'test/repo-a' },
-         { title: 'project:gamma', repo: 'test/repo-a' },
+         { title: 'P-alpha', repo: 'test/repo-a' },
+         { title: 'P-beta', repo: 'test/repo-a' },
+         { title: 'P-beta', repo: 'test/repo-b' },
+         { title: 'P-misc', repo: 'test/repo-a' },
+         { title: 'P-gamma', repo: 'test/repo-a' },
       ];
       await withInitiatives([initiativeRow(1, 'site-speed')], [filingRow('gamma', 1)], async () => {
          const { body } = await get('/projects-data');
@@ -1054,8 +1054,8 @@ test('a draft marked ready counts from the day it was marked ready', () => {
       date_closed: null,
       date_merged: null,
    };
-   const labels = [{ repo: 'o/r', number: 1, title: 'project:site-speed' }];
-   const [span] = spansFromRows([{ ...row, draft: 0, ready_at: ready }], labels, 'project:');
+   const labels = [{ repo: 'o/r', number: 1, title: 'P-site-speed' }];
+   const [span] = spansFromRows([{ ...row, draft: 0, ready_at: ready }], labels, 'P-');
    assert.equal(span.opened, ready);
    // a window that ended while it was still a draft never counts it
    const stats = windowStats([span], '2026-09-01', '2026-09-20', {
@@ -1065,7 +1065,7 @@ test('a draft marked ready counts from the day it was marked ready', () => {
    assert.equal(stats.totals.opened, 0);
    // one never a draft counts from its open day
    assert.equal(
-      spansFromRows([{ ...row, draft: 0, ready_at: null }], labels, 'project:')[0].opened,
+      spansFromRows([{ ...row, draft: 0, ready_at: null }], labels, 'P-')[0].opened,
       t0
    );
 });
@@ -1092,7 +1092,7 @@ test('time spent leaves out a ready PR’s days from before it was marked ready'
       }
       return [];
    });
-   const settings = { prefix: 'project:', teams: {}, teamOf: () => null };
+   const settings = { prefix: 'P-', teams: {}, teamOf: () => null };
    const spent = await loadTimeSpent(settings, '2026-09-01', '2026-09-20');
    assert.equal(spent.rows.length, 1);
    assert.equal(spent.weeks.length, 1);
@@ -1114,7 +1114,7 @@ test('time spent gives a former draft its ready day as the day it opened', async
       if (sql.includes('p.ready_at AS at')) return [{ ...pr, login: 'dana', at: ready }];
       return [];
    });
-   const settings = { prefix: 'project:', teams: {}, teamOf: () => null };
+   const settings = { prefix: 'P-', teams: {}, teamOf: () => null };
    const spent = await loadTimeSpent(settings, '2026-09-07', '2026-09-20');
    assert.deepEqual(spent.people, ['dana']);
    assert.equal(spent.rows.length, 1);

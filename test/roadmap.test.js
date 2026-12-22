@@ -549,7 +549,7 @@ async function withProjects(issues, run) {
    projectQuery = sql => {
       if (sql.startsWith('SELECT i.* FROM issues')) return issues;
       if (sql.startsWith('SELECT l.repo, l.number, l.title, l.date FROM pull_labels')) {
-         return issues.map(i => ({ repo: i.repo, number: i.number, title: `project:${i.title}` }));
+         return issues.map(i => ({ repo: i.repo, number: i.number, title: `P-${i.title}` }));
       }
       return sql.includes('`roadmap_') ? undefined : [];
    };
@@ -651,7 +651,7 @@ test('a plan whose PRs merged lately owes no update, on the API as on the board'
    };
    pullManager.updatePull(
       Pull.getFromDB(merged, [], [], [], [], [
-         new Label({ name: 'project:alpha' }, 501, 'test/repo-a', 'job-bot'),
+         new Label({ name: 'P-alpha' }, 501, 'test/repo-a', 'job-bot'),
       ])
    );
    // under way since January, through next February, never updated
@@ -779,7 +779,7 @@ test('the review board’s project standing: its PRs’ links and each project�
       projectQuery = sql => {
          // alpha's own issue carries its label, and #602 and #999 link it
          if (sql.includes('l.date AS labeled_at')) {
-            return [{ repo: 'test/projects', number: 1, title: 'alpha', label: 'project:alpha' }];
+            return [{ repo: 'test/projects', number: 1, title: 'alpha', label: 'P-alpha' }];
          }
          if (sql.startsWith('SELECT `issue_repo`')) {
             linkReads++;

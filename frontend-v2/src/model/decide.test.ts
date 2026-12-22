@@ -786,7 +786,7 @@ describe('reasonWords', () => {
 
 describe('filledIn', () => {
    const iso = (days: number) => new Date(ago(days) * 1000).toISOString();
-   const label = (slug: string) => ({ title: `project:${slug}` });
+   const label = (slug: string) => ({ title: `P-${slug}` });
    const pr = (number: number, opened: number, labels: { title: string }[] = []) =>
       ({ repo: 'iFixit/ifixit', number, created_at: iso(opened), labels } as unknown as PullData);
    const open = (data: PullData) => ({ data } as unknown as DerivedPull);
@@ -854,7 +854,7 @@ describe('filledIn', () => {
          // marked In progress by a person, its PRs merging: no update owed
          item(3, { project: 'b', start: '2026-08-31', weeks: 12, updated_at: null, lately }),
       ];
-      const found = filledIn({ today, prefix: 'project:', plans, pages, now: NOW });
+      const found = filledIn({ today, prefix: 'P-', plans, pages, now: NOW });
       expect(found.joined.map(j => j.issue.ref.number)).toEqual([10]);
       expect(found.linked.map(l => [dataOfNumber(l.pull), l.issue?.number ?? null])).toEqual([
          [2, 13],
@@ -889,7 +889,7 @@ describe('filledIn', () => {
          }),
       ];
       const today: Pick<Today, 'live' | 'quiet'> = { live: [], quiet: [] };
-      const found = filledIn({ today, prefix: 'project:', plans, pages: new Map(), now: NOW });
+      const found = filledIn({ today, prefix: 'P-', plans, pages: new Map(), now: NOW });
       expect(found.moved.map(p => [p.id, p.auto_note])).toEqual([
          [2, 'Lead: kim'],
          [1, 'Put down: no PRs in 28 days'],

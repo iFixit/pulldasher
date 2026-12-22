@@ -121,9 +121,9 @@ describe('trackedToday’s drafts', () => {
          misc: [],
          unsorted: [],
          doubleLabeled: [],
-         drafts: [draft(1, 'project:ops'), draft(2, 'project:store'), draft(3, null)],
+         drafts: [draft(1, 'P-ops'), draft(2, 'P-store'), draft(3, null)],
       };
-      const tracked = trackedToday(today, new Set(['ops']), { prefix: 'project:' });
+      const tracked = trackedToday(today, new Set(['ops']), { prefix: 'P-' });
       expect(tracked.drafts.map(p => p.data.number)).toEqual([2, 3]);
    });
 });

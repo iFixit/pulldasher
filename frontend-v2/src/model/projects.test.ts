@@ -14,7 +14,7 @@ import {
 
 const DAY = 86400;
 const NOW = 1_790_000_000;
-const P = 'project:';
+const P = 'P-';
 const labels = (...titles: string[]) => titles.map(title => ({ title }));
 const iso = (secs: number) => new Date(secs * 1000).toISOString();
 
@@ -96,32 +96,32 @@ describe('targetOf', () => {
 describe('projectSlugs / projectOf', () => {
    it('reads project labels in sorted order and skips the bare prefix', () => {
       expect(
-         projectSlugs(labels('size: S', 'project:zeta', 'project:', 'project:alpha'), P)
+         projectSlugs(labels('size: S', 'P-zeta', 'P-', 'P-alpha'), P)
       ).toEqual(['alpha', 'zeta']);
    });
 
    it('prefers a real project over misc, and is null with no project label', () => {
-      expect(projectOf(labels('project:misc', 'project:zeta'), P)).toBe('zeta');
-      expect(projectOf(labels('project:misc'), P)).toBe('misc');
+      expect(projectOf(labels('P-misc', 'P-zeta'), P)).toBe('zeta');
+      expect(projectOf(labels('P-misc'), P)).toBe('misc');
       expect(projectOf(labels('security'), P)).toBeNull();
    });
 
    it('with no real project label, takes the first project whose issue it links', () => {
       // a label settles it
-      expect(projectOf(labels('project:zeta'), P, ['alpha'])).toBe('zeta');
+      expect(projectOf(labels('P-zeta'), P, ['alpha'])).toBe('zeta');
       expect(projectOf(labels('security'), P, ['alpha', 'beta'])).toBe('alpha');
       // misc is for work with no project, so a link outranks it
-      expect(projectOf(labels('project:misc'), P, ['beta'])).toBe('beta');
+      expect(projectOf(labels('P-misc'), P, ['beta'])).toBe('beta');
       expect(projectOf(labels(), P, [])).toBeNull();
    });
 });
 
 describe('buildToday', () => {
    it('files open PRs into projects, misc, and not-sorted, and lists double labels', () => {
-      const a = open({ labels: ['project:workbench'] });
-      const b = open({ labels: ['project:misc'] });
+      const a = open({ labels: ['P-workbench'] });
+      const b = open({ labels: ['P-misc'] });
       const c = open({ labels: [] });
-      const d = open({ labels: ['project:workbench', 'project:search'] });
+      const d = open({ labels: ['P-workbench', 'P-search'] });
       const today = buildToday([project({ slug: 'workbench' })], [a, b, c, d], [], P, NOW);
       expect(today.misc).toEqual([b]);
       expect(today.unsorted).toEqual([c]);
@@ -134,9 +134,9 @@ describe('buildToday', () => {
    });
 
    it('files a PR with no project label under the project whose issue it links', () => {
-      const labeled = open({ labels: ['project:workbench'] });
+      const labeled = open({ labels: ['P-workbench'] });
       const linked = open({ labels: [] });
-      const oneOff = open({ labels: ['project:misc'] });
+      const oneOff = open({ labels: ['P-misc'] });
       const two = open({ labels: [] });
       const done = merged({ labels: [], daysAgo: 2 });
       const key = (p: { repo: string; number: number }) => `${p.repo}#${p.number}`.toLowerCase();
@@ -166,7 +166,7 @@ describe('buildToday', () => {
 
    it('counts idle days from real work, not from a label edit that moved updated_at', () => {
       // labeled this morning (updated_at today), last worked on 30 days ago
-      const pr = open({ labels: ['project:stale'], idleDays: 0, workedDays: 30 });
+      const pr = open({ labels: ['P-stale'], idleDays: 0, workedDays: 30 });
       const [g] = buildToday([project({ slug: 'stale' })], [pr], [], P, NOW).live;
       expect(g.idleDays).toBe(30);
       expect(g.lastActivity).toBe(NOW - 30 * DAY);
@@ -177,8 +177,8 @@ describe('buildToday', () => {
          [project({ slug: 'recent' }), project({ slug: 'old' })],
          [],
          [
-            merged({ labels: ['project:recent'], daysAgo: 13 }),
-            merged({ labels: ['project:old'], daysAgo: 15 }),
+            merged({ labels: ['P-recent'], daysAgo: 13 }),
+            merged({ labels: ['P-old'], daysAgo: 15 }),
          ],
          P,
          NOW
@@ -193,7 +193,7 @@ describe('buildToday', () => {
       const today = buildToday(
          [project({ slug: 'tidy' })],
          [],
-         [closed(['project:tidy'], 3), closed(['project:tidy'], 20)],
+         [closed(['P-tidy'], 3), closed(['P-tidy'], 20)],
          P,
          NOW
       );
@@ -208,8 +208,8 @@ describe('buildToday', () => {
             project({ slug: 'done', state: 'closed', state_reason: 'completed' }),
             project({ slug: 'reopenme', state: 'closed', state_reason: 'completed' }),
          ],
-         [open({ labels: ['project:reopenme'] })],
-         [merged({ labels: ['project:done'], daysAgo: 2 })],
+         [open({ labels: ['P-reopenme'] })],
+         [merged({ labels: ['P-done'], daysAgo: 2 })],
          P,
          NOW
       );
@@ -221,7 +221,7 @@ describe('buildToday', () => {
    });
 
    it('shows a label with no issue under its slug', () => {
-      const today = buildToday([], [open({ labels: ['project:new-thing'] })], [], P, NOW);
+      const today = buildToday([], [open({ labels: ['P-new-thing'] })], [], P, NOW);
       expect(today.live[0].project).toBeNull();
       expect(today.live[0].slug).toBe('new-thing');
    });
@@ -229,10 +229,10 @@ describe('buildToday', () => {
    it('flags one person only past the minimum PR count', () => {
       const three = buildToday(
          [],
-         [open({ labels: ['project:solo'], author: 'bob' })],
+         [open({ labels: ['P-solo'], author: 'bob' })],
          [
-            merged({ labels: ['project:solo'], author: 'bob', daysAgo: 1 }),
-            merged({ labels: ['project:solo'], author: 'bob', daysAgo: 2 }),
+            merged({ labels: ['P-solo'], author: 'bob', daysAgo: 1 }),
+            merged({ labels: ['P-solo'], author: 'bob', daysAgo: 2 }),
          ],
          P,
          NOW
@@ -240,8 +240,8 @@ describe('buildToday', () => {
       expect(three.live[0].flags).toEqual(['one_person']);
       const two = buildToday(
          [],
-         [open({ labels: ['project:solo'], author: 'bob' })],
-         [merged({ labels: ['project:solo'], author: 'bob', daysAgo: 1 })],
+         [open({ labels: ['P-solo'], author: 'bob' })],
+         [merged({ labels: ['P-solo'], author: 'bob', daysAgo: 1 })],
          P,
          NOW
       );
@@ -252,10 +252,10 @@ describe('buildToday', () => {
       const today = buildToday(
          [],
          [
-            open({ labels: ['project:stuck'], status: 'needs_cr', author: 'a' }),
-            open({ labels: ['project:stuck'], status: 'needs_qa', author: 'b' }),
-            open({ labels: ['project:moving'], status: 'needs_cr', author: 'a' }),
-            open({ labels: ['project:moving'], status: 'ready', author: 'b' }),
+            open({ labels: ['P-stuck'], status: 'needs_cr', author: 'a' }),
+            open({ labels: ['P-stuck'], status: 'needs_qa', author: 'b' }),
+            open({ labels: ['P-moving'], status: 'needs_cr', author: 'a' }),
+            open({ labels: ['P-moving'], status: 'ready', author: 'b' }),
          ],
          [],
          P,
@@ -270,8 +270,8 @@ describe('buildToday', () => {
       const today = buildToday(
          [],
          [
-            open({ labels: ['project:asked'], status: 'needs_cr', author: 'a', changesBy: 'c' }),
-            open({ labels: ['project:asked'], status: 'needs_qa', author: 'b' }),
+            open({ labels: ['P-asked'], status: 'needs_cr', author: 'a', changesBy: 'c' }),
+            open({ labels: ['P-asked'], status: 'needs_qa', author: 'b' }),
          ],
          [],
          P,
@@ -283,13 +283,13 @@ describe('buildToday', () => {
    it('never counts a draft, and lists it under its project or outside', () => {
       const draft = (labels: string[], over: Parameters<typeof open>[0] = {}) =>
          open({ labels, status: 'draft', draft: true, ...over });
-      const real = open({ labels: ['project:mixed'], author: 'a', idleDays: 2 });
-      const mixedDraft = draft(['project:mixed'], { author: 'b', idleDays: 90 });
-      const planned = draft(['project:planned'], { author: 'c' });
-      const noIssue = draft(['project:nothing-yet']);
-      const oneOff = draft(['project:misc']);
+      const real = open({ labels: ['P-mixed'], author: 'a', idleDays: 2 });
+      const mixedDraft = draft(['P-mixed'], { author: 'b', idleDays: 90 });
+      const planned = draft(['P-planned'], { author: 'c' });
+      const noIssue = draft(['P-nothing-yet']);
+      const oneOff = draft(['P-misc']);
       const loose = draft([]);
-      const two = draft(['project:mixed', 'project:planned']);
+      const two = draft(['P-mixed', 'P-planned']);
       const today = buildToday(
          [project({ slug: 'mixed' }), project({ slug: 'planned' })],
          [real, mixedDraft, planned, noIssue, oneOff, loose, two],
@@ -317,9 +317,9 @@ describe('buildToday', () => {
       const today = buildToday(
          [],
          [
-            open({ labels: ['project:small'], idleDays: 2 }),
-            open({ labels: ['project:big'], idleDays: 3 }),
-            open({ labels: ['project:big'], idleDays: 40 }),
+            open({ labels: ['P-small'], idleDays: 2 }),
+            open({ labels: ['P-big'], idleDays: 3 }),
+            open({ labels: ['P-big'], idleDays: 40 }),
          ],
          [],
          P,

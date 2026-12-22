@@ -55,7 +55,12 @@ module.exports = {
       // webhook/socket traffic. Bulk backfills (bin/refresh-*) pace themselves to
       // stay above this floor and pause when remaining quota hits it, so a large
       // backfill never starves normal operation. Defaults to 1000 if omitted.
+      // Pull backfills and "Refresh all" read pulls over GraphQL, whose points
+      // are a separate hourly budget; the same floor applies to it.
       bulkReserve: 1000,
+      // How many pulls one GraphQL query reads in a pull backfill (about 20
+      // points per 25 pulls). Defaults to 25.
+      // graphqlBatchSize: 25,
       // This will need to be the same secret you use on the Webhooks page for
       // the repo Pulldasher is going to monitor.
       hook_secret: 'a long random string, also entered as the Secret on the GitHub webhook',
@@ -124,7 +129,7 @@ module.exports = {
 
    // Projects (optional; leave it out and the Projects tab stays hidden). A PR
    // joins a project through one label, `<labelPrefix><slug>`, for example
-   // `project:workbench`. A project's record is the issue in `repo` carrying
+   // `P-workbench`. A project's record is the issue in `repo` carrying
    // that same label (without `repo`, names come from labels): the title is its name, the
    // assignee its lead, the milestone and its due date the rough target,
    // `parent:<slug>` labels its parents (any number), and an `ongoing` label
@@ -141,7 +146,7 @@ module.exports = {
    // when its body links one of the project's issues ("Parts of #N").
    projects: {
       repo: 'owner/projects',
-      labelPrefix: 'project:',
+      labelPrefix: 'P-',
       // The team's day, for "past its end", "today" and the weekly calls, so
       // the board and /api/v1 agree whoever reads them. Defaults to
       // America/Los_Angeles.

@@ -2,12 +2,41 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import gitManager from "../lib/git-manager.js";
 import dbManager from "../lib/db-manager.js";
+import graphqlPulls from "../lib/graphql-pulls.js";
 import Pull from "../models/pull.js";
 import {
+  batches,
   coveredRepos,
   createRefreshAll,
   pullsToRefresh,
 } from "../lib/refresh-all.js";
+
+/**
+ * Stand in for GraphQL reads by number: `read(repo, number)` is true for a
+ * pull GraphQL answers for, false for one it leaves to REST. Records each
+ * batch read and parses a record to its pull.
+ */
+function fakeGraphql(t, read = () => true) {
+  const batchesRead = [];
+  t.mock.method(graphqlPulls, "getPulls", async (repo, numbers) => {
+    batchesRead.push(`${repo} ${numbers.join(",")}`);
+    const page = { records: [], fallbacks: [] };
+    for (const number of numbers) {
+      if (read(repo, number)) {
+        page.records.push({
+          githubPull: { number, base: { repo: { full_name: repo } } },
+        });
+      } else {
+        page.fallbacks.push({ repo, number });
+      }
+    }
+    return page;
+  });
+  t.mock.method(graphqlPulls, "parse", (record) =>
+    Promise.resolve(record.githubPull)
+  );
+  return batchesRead;
+}
 
 const CLOSED_SINCE = new Date("2026-09-18T00:00:00Z");
 const HEAD_COMMITTED = "2026-09-20T10:00:00Z";
@@ -171,7 +200,7 @@ test("a pull whose conflict state changed since the board read it is refreshed",
 
 test("a pull labeled since the board read it is refreshed", () => {
   assert.deepEqual(
-    due([shown()], [listed({ labels: ["size: S", "project:x"] })]),
+    due([shown()], [listed({ labels: ["size: S", "P-x"] })]),
     ["test/repo-a#1 labels"]
   );
 });
@@ -251,8 +280,9 @@ test("coveredRepos adds every repo the board shows to the configured ones", () =
   ]);
 });
 
-// A press lists the board's repos, refetches only what differs, one pull per
-// pacer slot, and tells every board how far it got.
+// A press lists the board's repos, refetches only what differs, a GraphQL
+// batch per pacer slot (REST for a pull GraphQL can't answer for), and tells
+// every board how far it got.
 test("a press refreshes only the pulls that differ and reports its progress", async (t) => {
   const board = [
     shown({ number: 1 }),
@@ -267,13 +297,12 @@ test("a press refreshes only the pulls that differ and reports its progress", as
         : []
     );
   });
+  const batchesRead = fakeGraphql(t, (repo) => repo === "test/repo-a");
   const fetched = [];
   t.mock.method(gitManager, "getPull", (repo, number) => {
     fetched.push(`${repo}#${number}`);
-    if (number === 2) return Promise.reject(new Error("transient 502"));
-    return Promise.resolve({ number, base: { repo: { full_name: repo } } });
+    return Promise.reject(new Error("transient 502"));
   });
-  t.mock.method(gitManager, "parse", (response) => Promise.resolve(response));
   t.mock.method(dbManager, "updateAllPullData", () => Promise.resolve());
   t.mock.method(console, "error", () => {});
   let gates = 0;
@@ -290,7 +319,8 @@ test("a press refreshes only the pulls that differ and reports its progress", as
   await press.start();
 
   assert.deepEqual(listedRepos, ["test/repo-a", "iFixit/ops"]);
-  assert.deepEqual(fetched, ["test/repo-a#5", "iFixit/ops#2"]);
+  assert.deepEqual(batchesRead, ["test/repo-a 5", "iFixit/ops 2"]);
+  assert.deepEqual(fetched, ["iFixit/ops#2"]);
   assert.equal(gates, 2);
   assert.deepEqual(progress, [
     "checking 0/0 failed 0",
@@ -299,6 +329,36 @@ test("a press refreshes only the pulls that differ and reports its progress", as
     "refreshing 2/2 failed 1",
     "done 2/2 failed 1",
   ]);
+});
+
+test("a press reads the pulls of a repo in batches of batchSize", async (t) => {
+  t.mock.method(gitManager, "getPullsToCompare", () =>
+    Promise.resolve([5, 6, 7].map((number) => listed({ number })))
+  );
+  const batchesRead = fakeGraphql(t);
+  t.mock.method(dbManager, "updateAllPullData", () => Promise.resolve());
+  const press = createRefreshAll({
+    board: () => [],
+    repos: [{ name: "test/repo-a" }],
+    closedSince: () => CLOSED_SINCE,
+    batchSize: 2,
+  });
+
+  await press.start();
+
+  assert.deepEqual(batchesRead, ["test/repo-a 5,6", "test/repo-a 7"]);
+  assert.equal(press.progress().done, 3);
+});
+
+test("batches keeps each repo's pulls together, in the order the repos come", () => {
+  const pull = (repo, number) => ({ repo, number });
+  assert.deepEqual(
+    batches(
+      [pull("a", 1), pull("b", 2), pull("a", 3), pull("a", 4)],
+      2
+    ).map((batch) => batch.map((p) => p.repo + p.number).join(",")),
+    ["a1,a3", "a4", "b2"]
+  );
 });
 
 test("a second press while one runs doesn't start another", async (t) => {
@@ -328,10 +388,7 @@ test("each press takes its slots from a fresh pacer cursor", async (t) => {
   t.mock.method(gitManager, "getPullsToCompare", () =>
     Promise.resolve([listed({ number: 5 }), listed({ number: 6 })])
   );
-  t.mock.method(gitManager, "getPull", (repo, number) =>
-    Promise.resolve({ number, base: { repo: { full_name: repo } } })
-  );
-  t.mock.method(gitManager, "parse", (response) => Promise.resolve(response));
+  fakeGraphql(t);
   t.mock.method(dbManager, "updateAllPullData", () => Promise.resolve());
   const calls = [];
   const press = createRefreshAll({
@@ -347,14 +404,8 @@ test("each press takes its slots from a fresh pacer cursor", async (t) => {
   await press.start();
   await press.start();
 
-  assert.deepEqual(calls, [
-    "restart",
-    "claim",
-    "claim",
-    "restart",
-    "claim",
-    "claim",
-  ]);
+  // both pulls are one batch, one slot
+  assert.deepEqual(calls, ["restart", "claim", "restart", "claim"]);
 });
 
 // Below the reserve the pacer can wait until the quota resets, most of an
@@ -363,10 +414,7 @@ test("a long pacer wait shows on the boards with when the press resumes", async 
   t.mock.method(gitManager, "getPullsToCompare", () =>
     Promise.resolve([listed({ number: 5 })])
   );
-  t.mock.method(gitManager, "getPull", (repo, number) =>
-    Promise.resolve({ number, base: { repo: { full_name: repo } } })
-  );
-  t.mock.method(gitManager, "parse", (response) => Promise.resolve(response));
+  fakeGraphql(t);
   t.mock.method(dbManager, "updateAllPullData", () => Promise.resolve());
   const slept = [];
   const progress = [];
