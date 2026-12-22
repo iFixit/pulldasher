@@ -77,7 +77,9 @@ export interface PullData {
    closes?: string | number | null;
    connects?: string | number | null;
    milestone: { title: string | null; due_on: string | null };
-   head: { ref: string; sha: string; repo: { owner: { login: string } } };
+   /** repo is null when it was deleted, or when the server read the pull from
+    * its database, which doesn't store it */
+   head: { ref: string; sha: string; repo: { owner: { login: string } } | null };
    base: { ref: string };
    user: { login: string };
    /** GitHub assignees (logins). Added in the assignee/reviewer merge; servers
