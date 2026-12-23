@@ -51,13 +51,16 @@ const PAGE: MergedPage = {
 
 afterEach(() => vi.unstubAllGlobals());
 
-async function render() {
+const PAGE_TWO: MergedPage = {
+   ...PAGE,
+   page: 2,
+   pulls: [pull(1, { stage: null, merged_at: hoursAgo(3) })],
+};
+
+async function render(pageTwo = PAGE_TWO) {
    const fetch = vi.fn(async (url: string) => ({
       ok: true,
-      json: async () =>
-         url.includes('page=2')
-            ? { ...PAGE, page: 2, pulls: [pull(1, { stage: null, merged_at: hoursAgo(3) })] }
-            : PAGE,
+      json: async () => (url.includes('page=2') ? pageTwo : PAGE),
    }));
    vi.stubGlobal('fetch', fetch);
    const host = document.createElement('div');
@@ -71,6 +74,9 @@ async function render() {
    });
    return { host, root, fetch, setNav };
 }
+
+const moreButton = (host: HTMLElement) =>
+   [...host.querySelectorAll('button')].find(b => b.textContent?.startsWith('Show 1 more'));
 
 describe('the Merged tab', () => {
    it('asks for page one, newest first, and shows each row’s stage and the lock once', async () => {
@@ -89,14 +95,50 @@ describe('the Merged tab', () => {
 
    it('appends the next page when asked', async () => {
       const { host, root, fetch } = await render();
-      const more = [...host.querySelectorAll('button')].find(b =>
-         b.textContent?.startsWith('Show 1 more')
-      ) as HTMLButtonElement;
-      expect(more).toBeTruthy();
-      await act(async () => more.click());
-      expect(fetch).toHaveBeenLastCalledWith('/merged-data?page=2');
+      await act(async () => moreButton(host)?.click());
+      // held to what had merged by page one, so a merge since can't shift it
+      const newest = Math.floor(Date.parse(PAGE.pulls[0].merged_at) / 1000);
+      const until = new Date((newest + 1) * 1000).toISOString();
+      expect(fetch).toHaveBeenLastCalledWith(
+         `/merged-data?${new URLSearchParams({ until, page: '2' })}`
+      );
       expect(host.textContent).toContain('Pull 1');
       expect(host.textContent).toContain('Pull 3');
+      act(() => root.unmount());
+      host.remove();
+   });
+
+   it('shows a row once when the next page repeats it, and adds that page’s deploys', async () => {
+      const { host, root } = await render({
+         ...PAGE_TWO,
+         pulls: [PAGE.pulls[1], pull(7, { id: 'iFixit/ops#7', repo: 'iFixit/ops', stage: 'failed' })],
+         deploys: {
+            'iFixit/ops': {
+               kind: 'workflows',
+               branch: 'main',
+               workflows: ['web-deploy.yml'],
+               deploying: 0,
+               failed: 1,
+               checked_at: Date.now() / 1000,
+            },
+         },
+      });
+      await act(async () => moreButton(host)?.click());
+      expect([...host.querySelectorAll('a.pd-link')].map(a => a.textContent)).toEqual([
+         'Pull 3',
+         'Pull 2',
+         'Pull 7',
+      ]);
+      expect(host.textContent).toContain('1 PR waiting to deploy');
+      expect(host.textContent).toContain('1 PR failed to deploy');
+      act(() => root.unmount());
+      host.remove();
+   });
+
+   it('stops offering more once a page comes back empty', async () => {
+      const { host, root } = await render({ ...PAGE_TWO, pulls: [] });
+      await act(async () => moreButton(host)?.click());
+      expect(moreButton(host)).toBeUndefined();
       act(() => root.unmount());
       host.remove();
    });

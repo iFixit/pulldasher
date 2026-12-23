@@ -297,12 +297,12 @@ export function mergedDays(pulls: MergedPull[], now = Date.now() / 1000): Merged
    return days;
 }
 
-async function fetchPage(nav: MergedNav, page: number): Promise<MergedPage | null> {
+async function fetchPage(nav: MergedNav, page: number, before?: string): Promise<MergedPage | null> {
    if (isDummy()) {
       const { dummyMerged } = await import('../backend/dummyMerged');
       return dummyMerged(nav, page);
    }
-   return fetch(`/merged-data?${mergedQuery(nav, page)}`)
+   return fetch(`/merged-data?${mergedQuery(nav, page, before)}`)
       .then(r => (r.ok ? (r.json() as Promise<MergedPage>) : null))
       .catch(() => null);
 }
@@ -318,8 +318,9 @@ export interface MergedState {
 
 /**
  * The list for some filters, a page at a time: new filters start over at
- * page one, and loadMore appends the next page. A reply for filters since
- * changed is dropped.
+ * page one, and loadMore appends the next page, holding the list to what had
+ * merged by page one so a merge since can't shift the pages. A reply for
+ * filters since changed is dropped.
  */
 export function useMerged(nav: MergedNav): MergedState {
    const key = mergedQuery(nav, 1);
@@ -347,16 +348,23 @@ export function useMerged(nav: MergedNav): MergedState {
    const loadMore = () => {
       if (state.loadingMore || !state.data) return;
       const next = state.page + 1;
+      // the list is newest first, to the second; the server doesn't count until
+      const newest = state.pulls[0] && Math.floor(Date.parse(state.pulls[0].merged_at) / 1000);
+      const before = newest ? new Date((newest + 1) * 1000).toISOString() : undefined;
       setState(s => ({ ...s, loadingMore: true }));
-      void fetchPage(nav, next).then(data =>
+      void fetchPage(nav, next, before).then(data =>
          setState(s =>
             s.key !== key
                ? s
                : data
                ? {
                     ...s,
-                    data: { ...data, deploys: s.data?.deploys ?? data.deploys },
-                    pulls: [...s.pulls, ...data.pulls],
+                    data: { ...data, deploys: { ...s.data?.deploys, ...data.deploys } },
+                    // a merge GitHub told us of late can still shift a page
+                    pulls: [
+                       ...s.pulls,
+                       ...data.pulls.filter(p => !s.pulls.some(had => had.id === p.id)),
+                    ],
                     page: next,
                     loadingMore: false,
                  }

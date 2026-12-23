@@ -121,7 +121,8 @@ export function Merged({
    const lines = data ? deployLine(data.deploys) : [];
    const filtered = Object.entries(nav).some(([k, v]) => k !== 'q' && v);
    const set = (patch: Partial<MergedNav>) => setNav({ ...nav, ...patch });
-   const left = data ? data.total - pulls.length : 0;
+   // an empty page is the end, whatever the total says
+   const left = data?.pulls.length ? data.total - pulls.length : 0;
 
    return (
       <section className="flex flex-col gap-3">
