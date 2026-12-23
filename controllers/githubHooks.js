@@ -156,9 +156,10 @@ const HooksController = {
 
          if (reconcileAfterUpdate) {
             // A `synchronize` webhook never triggers a full refresh on its own,
-            // and Pulldasher has no periodic poll, so re-derive review state from
-            // GitHub once the cheap DB update lands to pick up an approval GitHub
-            // kept across the new commit(s).
+            // and the periodic sweep (startRecentPullsSweep) can be 20 minutes
+            // away, so re-derive review state from GitHub once the cheap DB
+            // update lands to pick up an approval GitHub kept across the new
+            // commit(s).
             //
             // Fire-and-forget, like every other refresh.pull caller below. Do NOT
             // fold it into `dbUpdated`: coupling the webhook's HTTP response to a
