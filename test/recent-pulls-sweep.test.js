@@ -136,8 +136,9 @@ test("an owner that can't be searched is logged and doesn't stop the others", as
   );
 });
 
-// Node's fetch gives up on a silent server after 5 minutes, so a hung call ends
-// as a rejection. Until it does, no other sweep starts.
+// Node's fetch gives up on a silent server after 5 minutes and git-manager
+// retries it 5 times, so a hung call ends as a rejection after about 30. Until
+// it does, no other sweep starts.
 test("a hung call holds back the next sweep until it fails, then sweeps go on", async (t) => {
   const { github, refreshApi, start, sweeps } = setup(t);
   t.mock.method(console, "error", () => {});
