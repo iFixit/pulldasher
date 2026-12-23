@@ -154,7 +154,44 @@ describe('deployLine', () => {
          })[0].text;
       expect(wf(2, 1)).toBe('2 PRs deploying · 1 PR failed to deploy');
       expect(wf(1, 0)).toBe('1 PR deploying');
-      expect(wf(0, 0)).toBe('everything merged is live');
+      // a canceled deploy is neither, so this can't say everything is live
+      expect(wf(0, 0)).toBe('no deploy running or failed');
+   });
+
+   it('counts commits when none of those waiting names a PR', () => {
+      const text = (pending_commits: number) =>
+         deployLine({
+            'a/b': {
+               tag: 'last-deploy',
+               branch: 'master',
+               locked: false,
+               deployed_sha: 'f1bf',
+               pending_commits,
+               waiting_pulls: 0,
+               checked_at: NOW,
+            },
+         })[0].text;
+      expect(text(0)).toBe('everything merged is deployed');
+      expect(text(1)).toBe('1 commit waiting to deploy');
+   });
+
+   it('says how old a stale record is', () => {
+      const [line] = deployLine(
+         {
+            'a/b': {
+               tag: 'last-deploy',
+               branch: 'master',
+               locked: false,
+               deployed_sha: 'f1bf',
+               pending_commits: 4,
+               waiting_pulls: 2,
+               checked_at: NOW - 720,
+               stale: true,
+            },
+         },
+         NOW
+      );
+      expect(line.text).toBe('2 PRs waiting to deploy as of 12m ago');
    });
 
    it('says when a repo’s deploy could not be read', () => {

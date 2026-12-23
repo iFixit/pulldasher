@@ -118,7 +118,8 @@ module.exports = {
    // its deploy workflows instead (by file name or by workflow name): a merge
    // is deploying while one of those runs on its commit, deployed once it (or
    // a later run of it) succeeds, failed if it failed, and live when none ran
-   // for it (code that runs straight from the branch). Two GitHub reads per
+   // for it (code that runs straight from the branch). One canceled with none
+   // since shows no stage. Two GitHub reads per
    // repo every two minutes, as above (the token needs Actions read access).
    deploys: {
       'owner/repo': { tag: 'last-deploy', lockTag: 'deploy-locked', branch: 'master' },

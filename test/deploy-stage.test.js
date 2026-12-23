@@ -46,17 +46,14 @@ test('pullNumberOf reads merge commits and squash merges, nothing else', () => {
    assert.equal(pullNumberOf(undefined), null);
 });
 
-test('deployInfo lists the pulls waiting and whether the list is whole', () => {
+test('deployInfo lists the pulls waiting and what is deployed', () => {
    const info = deployInfo(REPO, COMPARE, false, CHECKED);
    assert.deepEqual(info.undeployed, [67278, 67300]);
-   assert.equal(info.complete, true);
    assert.equal(info.deployed_sha, 'f1bf975a3c1b');
    assert.equal(info.deployed_commit_at, at('2026-12-14T18:43:25Z'));
+   assert.equal(info.deployed_number, 67196);
    assert.equal(info.pending_commits, 4);
    assert.equal(info.locked, false);
-
-   const cut = deployInfo(REPO, { ...COMPARE, total_commits: 400 }, false, CHECKED);
-   assert.equal(cut.complete, false);
 });
 
 const pull = (number, merged_at, base = 'master') => ({ number, merged_at, base });
@@ -82,6 +79,25 @@ test('deployStage: past a cut-short compare only older merges are known', () => 
    const info = deployInfo(REPO, { ...COMPARE, total_commits: 400 }, false, CHECKED);
    assert.equal(deployStage(pull(60000, at('2026-12-01T00:00:00Z')), info), 'deployed');
    assert.equal(deployStage(pull(67350, at('2026-12-14T18:50:00Z')), info), null);
+   assert.equal(deployStage(pull(67278, at('2026-12-14T18:58:35Z')), info), 'waiting');
+});
+
+test('deployStage: a merge whose commit names no pull is not called deployed', () => {
+   const unnamed = {
+      ...COMPARE,
+      total_commits: 1,
+      commits: [commit('bbbbbbbb', "Merge branch 'hand-merged'")],
+   };
+   const info = deployInfo(REPO, unnamed, false, CHECKED);
+   assert.equal(deployStage(pull(67350, at('2026-12-14T18:50:00Z')), info), null);
+   // GitHub often stamps a merge a second after its commit: the deployed
+   // commit's own pull is deployed all the same
+   assert.equal(deployStage(pull(67196, at('2026-12-14T18:43:26Z')), info), 'deployed');
+});
+
+test('deployStage: a stale record can’t speak for a merge since', () => {
+   const info = { ...deployInfo(REPO, COMPARE, false, CHECKED), stale: true };
+   assert.equal(deployStage(pull(67400, CHECKED + 30), info), null);
    assert.equal(deployStage(pull(67278, at('2026-12-14T18:58:35Z')), info), 'waiting');
 });
 
@@ -221,9 +237,58 @@ test('workflowDeployInfo: a later success carries an earlier failure out', () =>
 
 test('workflowDeployInfo: a listing cut short only knows merges since its oldest run', () => {
    assert.equal(wfInfo().stages[100], undefined);
-   // a whole listing (every run there is) knows #100 had no deploy run
+   // a whole listing (every run there is) knows #100 had no run of its own:
+   // it's out with the next push, which deployed
    const whole = { ...WF.RUNS, total_count: WF.RUNS.workflow_runs.length };
-   assert.equal(workflowDeployInfo(WF.REPO, WF.COMMITS, whole, WF.CHECKED).stages[100], 'live');
+   assert.equal(workflowDeployInfo(WF.REPO, WF.COMMITS, whole, WF.CHECKED).stages[100], 'deployed');
+});
+
+/** stages by pull, from [sha, number] commits (newest first) and
+ * [sha, conclusion, workflow file] runs (newest first; no conclusion yet is
+ * running) */
+function stagesOf(commits, runs) {
+   const hour = i => new Date((WF.CHECKED - 3600 * (i + 1)) * 1000).toISOString();
+   return workflowDeployInfo(
+      WF.REPO,
+      commits.map(([sha, number], i) => commit(sha, `Change (#${number})`, hour(i))),
+      {
+         total_count: runs.length,
+         workflow_runs: runs.map(([sha, conclusion, file = 'web-deploy.yml'], i) => ({
+            head_sha: sha,
+            path: `.github/workflows/${file}`,
+            name: file,
+            run_number: runs.length - i,
+            created_at: hour(i),
+            status: conclusion ? 'completed' : 'in_progress',
+            conclusion: conclusion ?? null,
+         })),
+      },
+      WF.CHECKED
+   ).stages;
+}
+
+test('workflowDeployInfo: a deploy canceled or skipped with none since has no stage', () => {
+   assert.deepEqual(stagesOf([['c1', 1]], [['c1', 'cancelled']]), {});
+   assert.deepEqual(stagesOf([['c1', 1]], [['c1', 'skipped']]), {});
+   // one area out, the other canceled: not deployed
+   assert.deepEqual(
+      stagesOf([['c1', 1]], [['c1', 'success'], ['c1', 'cancelled', 'Script deploy']]),
+      {}
+   );
+});
+
+test('workflowDeployInfo: a merge pushed with a later one goes by that push’s deploy', () => {
+   const push = [['c2', 2], ['c1', 1]]; // runs only ever name the push's last commit
+   assert.deepEqual(stagesOf(push, [['c2', 'failure']]), { 2: 'failed' });
+   assert.deepEqual(stagesOf(push, [['c2', 'cancelled']]), {});
+   assert.deepEqual(stagesOf(push, [['c2', null]]), { 2: 'deploying' });
+   assert.deepEqual(stagesOf(push, [['c2', 'success']]), { 1: 'deployed', 2: 'deployed' });
+   assert.deepEqual(stagesOf(push, [['c2', 'success', 'tests.yml']]), { 1: 'live', 2: 'live' });
+   // a run of its own, of any workflow, says it was a push of its own
+   assert.deepEqual(stagesOf(push, [['c2', 'failure'], ['c1', 'success', 'tests.yml']]), {
+      1: 'live',
+      2: 'failed',
+   });
 });
 
 test('deployStage for a workflow repo: its stage, another branch, or not known', () => {

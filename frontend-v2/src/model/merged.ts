@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { n, shortRepo } from '../../../shared/format';
+import { ago, n, shortRepo } from '../../../shared/format';
 import { isDummy } from '../backend/dummy';
 import { dayOf } from './days';
 
@@ -51,6 +51,8 @@ export type DeploySummary =
         pending_commits: number;
         waiting_pulls: number;
         checked_at: number;
+        /** GitHub hasn't given a newer record since checked_at */
+        stale?: true;
      }
    | { kind: 'workflows'; branch: string; workflows: string[]; error: string }
    | {
@@ -63,6 +65,7 @@ export type DeploySummary =
         /** merges whose deploy failed, with nothing since gone out */
         failed: number;
         checked_at: number;
+        stale?: true;
      };
 
 export interface MergedPage {
@@ -207,7 +210,12 @@ export interface DeployLine {
 }
 
 /** One line per followed repo: what waits for its next deploy. */
-export function deployLine(deploys: Record<string, DeploySummary>): DeployLine[] {
+export function deployLine(
+   deploys: Record<string, DeploySummary>,
+   now = Date.now() / 1000
+): DeployLine[] {
+   const asOf = (d: { checked_at: number; stale?: true }) =>
+      d.stale ? ` as of ${ago(d.checked_at, now)} ago` : '';
    return Object.entries(deploys).map(([repo, d]) =>
       d.error !== undefined
          ? {
@@ -220,20 +228,23 @@ export function deployLine(deploys: Record<string, DeploySummary>): DeployLine[]
            ? {
                 repo: shortRepo(repo),
                 text:
-                   [
+                   ([
                       d.deploying ? `${n(d.deploying, 'PR')} deploying` : '',
                       d.failed ? `${n(d.failed, 'PR')} failed to deploy` : '',
                    ]
                       .filter(Boolean)
-                      .join(' · ') || 'everything merged is live',
+                      .join(' · ') || 'no deploy running or failed') + asOf(d),
                 locked: false,
                 error: false,
              }
            : {
                 repo: shortRepo(repo),
-                text: d.waiting_pulls
-                   ? `${n(d.waiting_pulls, 'PR')} waiting to deploy`
-                   : 'everything merged is deployed',
+                text:
+                   (d.waiting_pulls
+                      ? `${n(d.waiting_pulls, 'PR')} waiting to deploy`
+                      : d.pending_commits
+                        ? `${n(d.pending_commits, 'commit')} waiting to deploy`
+                        : 'everything merged is deployed') + asOf(d),
                 locked: d.locked,
                 error: false,
              }
