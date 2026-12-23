@@ -66,8 +66,9 @@ export const API_ROUTES = [
       does:
          'Merged PRs, newest merge first, `per_page` (default 50, at most 200) to a `page`, with the ' +
          '`total`. ?q= words each found in the title, body, author, repo or a label; ?repo=, ?author=, ' +
-         '?label= (comma lists; every label), ?project=<slug>, ?since=&until= (YYYY-MM-DD UTC days of ' +
-         'the merge). Each PR’s `stage` in its repo’s deploy, where config `deploys` names a deploy ' +
+         '?label= (comma lists; every label), ?project=<slug> (by label), ?since=&until= (when it ' +
+         'merged: YYYY-MM-DD UTC days, both counted, or ISO times with a zone, up to but not ' +
+         'counting until). Each PR’s `stage` in its repo’s deploy, where config `deploys` names a deploy ' +
          'tag: deployed, waiting (merged since the tag), locked (waiting, and the lock tag is up); or ' +
          'deploy workflows: deploying (a deploy run queued or running), deployed, failed (its deploy ' +
          'failed, nothing since went out), live (no deploy workflow ran for it); either way ' +

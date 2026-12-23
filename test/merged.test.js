@@ -27,9 +27,8 @@ test('parseMergedQuery: defaults', () => {
    });
 });
 
-test('parseMergedQuery: words, lists, project label, days', () => {
-   const f = parseMergedQuery(
-      {
+test('parseMergedQuery: words, lists, project, days', () => {
+   const f = parseMergedQuery({
          q: '  header   search ',
          repo: 'iFixit/ifixit,iFixit/pulldasher',
          author: ['alice', 'bob'],
@@ -39,13 +38,12 @@ test('parseMergedQuery: words, lists, project label, days', () => {
          until: '2026-12-14',
          page: '3',
          per_page: '999',
-      },
-      'project:'
-   );
+   });
    assert.deepEqual(f.words, ['header', 'search']);
    assert.deepEqual(f.repos, ['iFixit/ifixit', 'iFixit/pulldasher']);
    assert.deepEqual(f.authors, ['alice', 'bob']);
-   assert.deepEqual(f.labels, ['bug', 'project:new-header']);
+   assert.deepEqual(f.labels, ['bug']);
+   assert.equal(f.project, 'new-header');
    assert.equal(f.since, day('2026-12-01'));
    // until counts its whole day
    assert.equal(f.until, day('2026-12-15'));
@@ -59,11 +57,26 @@ test('parseMergedQuery: bad input is an error', () => {
    assert.match(parseMergedQuery({ since: '2026-12-10', until: '2026-12-01' }).error, /after/);
    assert.match(parseMergedQuery({ page: '0' }).error, /page/);
    assert.match(parseMergedQuery({ per_page: 'ten' }).error, /per_page/);
+   assert.match(parseMergedQuery({ page: '1e18' }).error, /page/);
+   assert.match(parseMergedQuery({ page: '1e300' }).error, /page/);
+   assert.match(parseMergedQuery({ since: '2026-13-01T00:00:00Z' }).error, /since/);
+   assert.match(parseMergedQuery({ since: '2026-12-01T00:00:00' }).error, /since/);
+});
+
+test('parseMergedQuery: an instant is taken as it is, until not counted', () => {
+   // Dec 12 in California, as the board asks for it
+   const f = parseMergedQuery({
+      since: '2026-12-12T08:00:00.000Z',
+      until: '2026-12-13T08:00:00Z',
+   });
+   assert.equal(f.since, day('2026-12-12') + 8 * 3600);
+   assert.equal(f.until, day('2026-12-13') + 8 * 3600);
 });
 
 test('mergedQueries: newest merge first, every word matched somewhere', () => {
    const q = mergedQueries(parseMergedQuery({ q: '50%_off', repo: 'a/b', page: '2', per_page: '10' }));
-   assert.match(q.page.sql, /ORDER BY p\.date_merged DESC/);
+   // one direction throughout, so the date_merged index can serve it
+   assert.match(q.page.sql, /ORDER BY p\.date_merged DESC, p\.repo DESC, p\.number DESC/);
    assert.match(q.page.sql, /p\.date_merged IS NOT NULL/);
    assert.match(q.page.sql, /LIMIT \? OFFSET \?$/);
    // the word's own % and _ are literal
@@ -92,8 +105,22 @@ const ROW = {
    deletions: 3,
 };
 
+test('mergedQueries: a project filter goes by the label that names the project', () => {
+   const params = project => mergedQueries(parseMergedQuery({ project }), 'P-').count.params;
+   assert.deepEqual(params('perf'), ['P-perf', 'P-_%', 'P-_%', 'P-misc']);
+   // misc only counts with no real project beside it
+   assert.deepEqual(params('misc'), ['P-misc', 'P-_%', 'P-_%', 'P-misc']);
+   assert.match(mergedQueries(parseMergedQuery({ project: 'perf' }), 'P-').count.sql, /o\.title/);
+});
+
+test('toMergedRecord: the project is the board’s own rule for one', () => {
+   assert.equal(toMergedRecord(ROW, ['P-misc', 'P-perf'], null).project, 'perf');
+   assert.equal(toMergedRecord(ROW, ['P-misc'], null).project, 'misc');
+   assert.equal(toMergedRecord(ROW, ['bug'], null).project, null);
+});
+
 test('toMergedRecord: wire shape with project slug and ISO times', () => {
-   const r = toMergedRecord(ROW, ['bug', 'project:perf'], 'waiting');
+   const r = toMergedRecord(ROW, ['bug', 'P-perf'], 'waiting');
    assert.equal(r.id, 'iFixit/ifixit#67278');
    assert.equal(r.url, 'https://github.com/iFixit/ifixit/pull/67278');
    assert.equal(r.author, 'alice');
@@ -120,7 +147,7 @@ test('mergedList: a page with labels and stages, and each repo’s deploy summar
    const { query, seen } = fakeQuery(
       [ROW, other, old],
       [
-         { repo: 'iFixit/ifixit', number: 67278, title: 'project:perf' },
+         { repo: 'iFixit/ifixit', number: 67278, title: 'P-perf' },
          { repo: 'iFixit/ifixit', number: 67278, title: 'bug' },
       ]
    );
@@ -139,7 +166,7 @@ test('mergedList: a page with labels and stages, and each repo’s deploy summar
       query,
       deploy: async repo => (repo === 'iFixit/ifixit' ? info : null),
       repos: async () => ['iFixit/ifixit', 'iFixit/pulldasher', 'iFixit/ops'],
-      prefix: 'project:',
+      prefix: 'P-',
    });
    const { status, body } = await list({});
    assert.equal(status, 200);
@@ -152,7 +179,7 @@ test('mergedList: a page with labels and stages, and each repo’s deploy summar
          ['iFixit/ifixit#60000', 'deployed', null],
       ]
    );
-   assert.deepEqual(body.pulls[0].labels, ['project:perf', 'bug']);
+   assert.deepEqual(body.pulls[0].labels, ['P-perf', 'bug']);
    // every repo with a merge, for the repo picker
    assert.deepEqual(body.repos, ['iFixit/ifixit', 'iFixit/pulldasher', 'iFixit/ops']);
    assert.deepEqual(body.deploys, {
@@ -184,7 +211,7 @@ test('mergedList: an empty page asks for no labels; bad input is a 400', async (
       query,
       deploy: async () => null,
       repos: async () => [],
-      prefix: 'project:',
+      prefix: 'P-',
    });
    const { body } = await list({ q: 'nothing' });
    assert.deepEqual(body.pulls, []);
@@ -218,7 +245,7 @@ test('mergedList: a repo that deploys from workflows gets its stages and counts'
       query,
       deploy: async () => info,
       repos: async () => ['acme/tools'],
-      prefix: 'project:',
+      prefix: 'P-',
    });
    const { body } = await list({});
    assert.deepEqual(

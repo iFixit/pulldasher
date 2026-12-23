@@ -64,9 +64,9 @@ function deploySummary(info) {
  */
 export function mergedList({ query, deploy, repos: allRepos, prefix }) {
    return async function list(reqQuery) {
-      const f = parseMergedQuery(reqQuery, prefix);
+      const f = parseMergedQuery(reqQuery);
       if (f.error) return { status: 400, body: { error: f.error } };
-      const q = mergedQueries(f);
+      const q = mergedQueries(f, prefix);
       const [rows, [{ total }], repoChoices] = await Promise.all([
          query(q.page.sql, q.page.params),
          query(q.count.sql, q.count.params),

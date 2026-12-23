@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
    DEFAULT_MERGED_NAV,
    deployLine,
@@ -62,6 +62,35 @@ describe('merged nav in the URL', () => {
          'q=x&repo=a%2Fb&page=2'
       );
       expect(mergedQuery(DEFAULT_MERGED_NAV, 1)).toBe('page=1');
+   });
+
+   describe('days, in California', () => {
+      beforeEach(() => void vi.stubEnv('TZ', 'America/Los_Angeles'));
+      afterEach(() => void vi.unstubAllEnvs());
+      const asked = (since: string, until: string) => {
+         const p = new URLSearchParams(mergedQuery({ ...DEFAULT_MERGED_NAV, since, until }, 1));
+         return [p.get('since') ?? '', p.get('until') ?? ''];
+      };
+
+      it('asks for the same local days the headings show', () => {
+         const [since, until] = asked('2026-12-12', '2026-12-12');
+         expect([since, until]).toEqual(['2026-12-12T08:00:00.000Z', '2026-12-13T08:00:00.000Z']);
+         // merged at 6pm on the 12th there, the 13th in UTC
+         const merged_at = '2026-12-13T02:00:00.000Z';
+         expect(mergedDays([pull({ merged_at })], NOW)[0].day).toBe('2026-12-12');
+         expect(merged_at >= since && merged_at < until).toBe(true);
+      });
+
+      it('gives the days the clocks change their 23 and 25 hours', () => {
+         expect(asked('2026-03-08', '2026-03-08')).toEqual([
+            '2026-03-08T08:00:00.000Z',
+            '2026-03-09T07:00:00.000Z',
+         ]);
+         expect(asked('2026-11-01', '2026-11-01')).toEqual([
+            '2026-11-01T07:00:00.000Z',
+            '2026-11-02T08:00:00.000Z',
+         ]);
+      });
    });
 });
 

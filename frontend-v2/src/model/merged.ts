@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ago, n, shortRepo } from '../../../shared/format';
 import { isDummy } from '../backend/dummy';
-import { dayOf } from './days';
+import { dateOf, dayOf } from './days';
 
 /**
  * The Merged tab's data: every merged PR from /merged-data (searched,
@@ -134,12 +134,24 @@ export function writeMergedNav(p: URLSearchParams, nav: MergedNav): void {
    }
 }
 
-/** The /merged-data query for some filters and a page. */
-export function mergedQuery(nav: MergedNav, page: number): string {
+/** The local midnight `days` after a YYYY-MM-DD day, as the instant it is. */
+const midnight = (day: string, days = 0): string => {
+   const date = dateOf(day);
+   date.setDate(date.getDate() + days);
+   return date.toISOString();
+};
+
+/** The /merged-data query for some filters and a page. The days are asked
+ * for by their local midnights, since the headings (mergedDays) are local
+ * days too. `before` holds a later page to what had merged by page one. */
+export function mergedQuery(nav: MergedNav, page: number, before?: string): string {
    const p = new URLSearchParams();
    for (const field of Object.keys(KEYS) as (keyof MergedNav)[]) {
       if (nav[field].trim()) p.set(field, nav[field].trim());
    }
+   if (nav.since) p.set('since', midnight(nav.since));
+   if (before) p.set('until', before);
+   else if (nav.until) p.set('until', midnight(nav.until, 1));
    p.set('page', String(page));
    return p.toString();
 }

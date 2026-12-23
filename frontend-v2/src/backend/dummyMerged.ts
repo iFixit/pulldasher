@@ -1,3 +1,6 @@
+import { projectOf } from '../../../shared/model/projectLabel';
+import { dayOf } from '../model/days';
+import { DUMMY_PROJECT_PREFIX } from './dummy';
 import type { DeployStage, MergedNav, MergedPage, MergedPull } from '../model/merged';
 
 // The dummy board's Merged tab: what /merged-data would send, lazy-loaded
@@ -27,7 +30,7 @@ const TITLES = [
    'Translations: pick up the new Dutch strings',
 ];
 const AUTHORS = ['danielbeardsley', 'jarstelfox', 'sctice', 'zdmitchell', 'mlahargou', 'ardelato'];
-const LABELS = [['project:new-header'], ['bug'], [], ['project:store-speed', 'QAE'], []];
+const LABELS = [['P-new-header'], ['bug'], [], ['P-store-speed', 'QAE'], []];
 
 const HOUR = 3600;
 /** ops rows (i % 5 === 1) with a stage of their own */
@@ -63,7 +66,7 @@ function build(now: number): MergedPull[] {
          author: AUTHORS[i % AUTHORS.length],
          base,
          labels,
-         project: labels.find(l => l.startsWith('project:'))?.slice('project:'.length) ?? null,
+         project: projectOf(labels.map(title => ({ title })), DUMMY_PROJECT_PREFIX),
          additions: 20 + ((i * 37) % 400),
          deletions: 3 + ((i * 11) % 90),
          created_at: new Date((now - ago - 3 * 86400) * 1000).toISOString(),
@@ -77,7 +80,7 @@ function build(now: number): MergedPull[] {
 const matches = (p: MergedPull, nav: MergedNav) => {
    const words = nav.q.toLowerCase().split(/\s+/).filter(Boolean);
    const hay = [p.title, p.body, p.author, p.repo, ...p.labels].join(' ').toLowerCase();
-   const day = p.merged_at.slice(0, 10);
+   const day = dayOf(new Date(p.merged_at));
    return (
       words.every(w => hay.includes(w)) &&
       (!nav.repo || p.repo === nav.repo) &&
