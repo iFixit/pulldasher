@@ -143,6 +143,17 @@ describe('the Merged tab', () => {
       host.remove();
    });
 
+   it('keeps no room at the right for a row with no stage', async () => {
+      const { host, root } = await render();
+      await act(async () => moreButton(host)?.click());
+      const rows = [...host.querySelectorAll('.pd-row')];
+      const asides = rows.map(r => r.querySelectorAll('[data-aside]').length);
+      // one at the right, one under the title for a phone
+      expect(asides).toEqual([2, 2, 0]);
+      act(() => root.unmount());
+      host.remove();
+   });
+
    it('commits a label filter on Enter, not on each letter', async () => {
       const { host, root, setNav } = await render();
       const input = host.querySelector('input[aria-label="Label"]') as HTMLInputElement;

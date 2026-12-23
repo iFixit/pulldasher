@@ -35,13 +35,13 @@ const asClosed = (p: MergedPull): ClosedPull => ({
  * one stage owed; a merge into another branch is ink with no dot. No stage,
  * no mark: an old deploy, or a repo whose deploy isn't followed.
  */
-function Stage({ pull }: { pull: MergedPull }) {
+function stageAside(pull: MergedPull) {
    const mark = stageMark(pull);
-   if (!mark) return null;
+   if (!mark) return undefined;
    const dot = mark.tone === 'ink' ? null : <StageDot tone={mark.tone} />;
    const color = mark.tone === 'bad' ? 'font-medium text-bad' : 'text-ink-3';
    return (
-      <span className={`inline-flex items-center justify-end gap-1.5 ${color}`} title={mark.title}>
+      <span className={`inline-flex items-center gap-1.5 ${color}`} title={mark.title}>
          {dot}
          {mark.word}
       </span>
@@ -183,7 +183,7 @@ export function Merged({
                label="Project"
                width="w-28"
             />
-            <span className="flex items-center gap-1.5 text-xs text-ink-3">
+            <span className="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
                <label className="flex items-center gap-1.5">
                   Merged from
                   <input
@@ -241,7 +241,7 @@ export function Merged({
                </h3>
                <Rows>
                   {d.pulls.map(p => (
-                     <ClosedRow key={p.id} pull={asClosed(p)} aside={<Stage pull={p} />} />
+                     <ClosedRow key={p.id} pull={asClosed(p)} aside={stageAside(p)} />
                   ))}
                </Rows>
             </div>

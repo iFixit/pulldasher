@@ -15,9 +15,9 @@ import { ClosedBadgeTrigger } from './StatePopover';
  * Memoized like Row: closed rows live in folds that re-render with every
  * publish, but a closed pull's data never changes again.
  *
- * `aside` is a fact the row's context adds at the right edge, in a fixed
- * width so it lines up down a list: the Merged tab's deploy stage. It is
- * never a control; a closed pull has nothing left to act on.
+ * `aside` is a fact the row's context adds at the right edge, or on a phone
+ * under the title, whose room it would take: the Merged tab's deploy stage.
+ * It is never a control; a closed pull has nothing left to act on.
  */
 export type ClosedPull = Pick<
    PullData,
@@ -62,12 +62,24 @@ export const ClosedRow = memo(function ClosedRow({
                   stretch
                />
             </span>
-            <span className="flex items-center gap-2 text-xs whitespace-nowrap text-ink-3">
+            <span className="flex flex-wrap items-center gap-x-2 text-xs whitespace-nowrap text-ink-3">
                <RepoRef repo={pull.repo} number={pull.number} />
                <span className="tabular-nums">{ago(closedAt)} ago</span>
+               {aside && (
+                  <span data-aside className="min-w-0 wrap-anywhere whitespace-normal sm:hidden">
+                     {aside}
+                  </span>
+               )}
             </span>
          </span>
-         {aside !== undefined && <span className="w-36 flex-none text-right text-xs">{aside}</span>}
+         {aside && (
+            <span
+               data-aside
+               className="hidden max-w-36 flex-none text-right text-xs wrap-anywhere sm:block"
+            >
+               {aside}
+            </span>
+         )}
       </div>
    );
 });
