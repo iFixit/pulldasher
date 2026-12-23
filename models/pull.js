@@ -344,7 +344,8 @@ class Pull {
          head: {
             ref: data.head.ref,
             sha: data.head.sha,
-            repo: {
+            // null once the head repo is deleted
+            repo: data.head.repo && {
                owner: {
                   login: data.head.repo.owner.login,
                },
@@ -500,11 +501,8 @@ class Pull {
          head: {
             ref: data.head_branch,
             sha: data.head_sha,
-            repo: {
-               owner: {
-                  login: data.repo.split('/')[0],
-               },
-            },
+            // not stored, and the base's owner is wrong for a fork
+            repo: null,
          },
          base: {
             ref: data.base_branch,

@@ -98,12 +98,20 @@ export interface RoadmapItem {
    updated_at: number | null;
    /** when it was added to the roadmap (epoch secs); null when not known */
    created_at: number | null;
+   /** why Pulldasher last changed it on its own (model/autoCalls.ts), and
+    * when (epoch secs); null, or absent from older servers, when it never has */
+   auto_note?: string | null;
+   auto_at?: number | null;
    /** the latest update on how it's going; null before the first */
    update: RoadmapUpdate | null;
    /** what its project did lately, as the server read it when it sent the
     * item (never stored); absent or null when it has no project the board
     * can read */
    lately?: PlanLately | null;
+   /** its project is Not tracked (model/initiatives.ts), as the server read
+    * it when it sent the item (never stored): it owes no update, and
+    * counting views leave it out */
+   untracked?: boolean;
 }
 
 /** how many trailing days set the pace a project's issues are forecast at */
@@ -273,6 +281,13 @@ export function weeksThrough(start: string, end: string): number {
       Math.round(((dayStart(mondayOf(end)) as number) - (dayStart(start) as number)) / (7 * DAY)) +
       1;
    return Math.min(MAX_WEEKS, Math.max(1, weeks));
+}
+
+/** Whole weeks, rounded up, from a last day `end` to `day` (both
+ * YYYY-MM-DD): "3 weeks past". The one count every view says, so a band, a
+ * bar and a row never disagree about the same end. */
+export function weeksPast(end: string, day: string): number {
+   return Math.ceil(((dayStart(day) as number) - (dayStart(end) as number)) / (7 * DAY));
 }
 
 /** The last planned day of an item: its Sunday, `weeks` after it starts. */
@@ -615,16 +630,16 @@ export function updatesOwed(
 }
 
 /** `today` is the day `now` falls on where the team is (dayIn), which says
- * whether a plan is past its end. */
+ * whether a plan is past its end. A not-tracked plan owes nothing. */
 export function healthStanding(
    item: Pick<
       RoadmapItem,
-      'status' | 'start' | 'weeks' | 'end_kind' | 'update' | 'created_at' | 'lately'
+      'status' | 'start' | 'weeks' | 'end_kind' | 'update' | 'created_at' | 'lately' | 'untracked'
    >,
    now: number = Date.now() / 1000,
    today: string = dayIn(now)
 ): HealthStanding {
-   if (isStopped(item.status)) return { kind: 'quiet' };
+   if (isStopped(item.status) || item.untracked) return { kind: 'quiet' };
    const active = inProgress(item);
    const u = item.update;
    if (!u) {

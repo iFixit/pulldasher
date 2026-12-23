@@ -96,7 +96,7 @@ function groupNodesByWord(tree: StackedPull[], me: string): WordGroup[] {
       }
       // depth > 0 with no depth-0 seen yet can't happen — groupIntoTree always
       // places a root before its children — but the guard keeps this total.
-      if (currentKey) buckets.get(currentKey)!.nodes.push(node);
+      if (currentKey) buckets.get(currentKey)?.nodes.push(node);
    }
    const rankOf = (g: WordGroup): number => {
       const rank = g.kind === 'do' ? DO_WORD_RANK : WAIT_WORD_RANK;

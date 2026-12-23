@@ -1,4 +1,3 @@
-import config from '../lib/config-loader.js';
 import Promise from 'bluebird';
 import debug from '../lib/debug.js';
 import Pull from '../models/pull.js';
@@ -42,8 +41,10 @@ const HooksController = {
       var dbUpdated;
       var comment;
 
-      var secret = req.query.secret;
-      if (secret !== config.github.hook_secret) {
+      // Authenticated in lib/body-parsers.js (X-Hub-Signature-256, or the
+      // opt-in legacy ?secret= fallback); this is a second line of defence in
+      // case the route is ever mounted without that middleware.
+      if (!req.hookVerified) {
          var m = 'Invalid Hook Secret';
          hooksDebug(m);
          console.error(m);

@@ -107,6 +107,7 @@ export {
 export type { DecideRotation, DeveloperTeams } from './model/settings';
 
 export {
+   answeredOnItsOwn,
    closedIssues,
    decideProjects,
    decideQueue,
@@ -117,11 +118,43 @@ export {
 } from './model/decide';
 export type {
    ClosedIssue,
+   GrownProject,
    DecideProject,
    DecideReason,
    DecideRow,
    PlanCounts,
 } from './model/decide';
+export {
+   checkInitiativeFields,
+   goingProjects,
+   grew,
+   homesOf,
+   initiativeSpan,
+   GROWTH_FLOOR,
+   INITIATIVE_GOAL_MAX,
+   INITIATIVE_KINDS,
+   INITIATIVE_NAME_MAX,
+   INITIATIVE_STATUSES,
+} from './model/initiatives';
+export type {
+   Filing,
+   Initiative,
+   InitiativeFields,
+   InitiativeKind,
+   InitiativeSpan,
+   InitiativeStatus,
+} from './model/initiatives';
+export {
+   autoCalls,
+   withoutAnswered,
+   AUTO_LOGIN,
+   IDLE_DAYS,
+   LEAD_DAYS,
+   SETTLE_DAYS,
+} from './model/autoCalls';
+export type { AutoCall, AutoPull } from './model/autoCalls';
+export { labeledBy, slugName } from './model/projectLabel';
+export type { MachineLabelRun } from './model/projectLabel';
 export { loadByWeek, mondaysBetween, peakFrom, spansFrom } from './model/load';
 export type { InFlightSpan, LoadWeek, OriginCounts } from './model/load';
 export { timeSpent } from './model/retro';

@@ -33,7 +33,7 @@
 CREATE TABLE IF NOT EXISTS `comments` (
   `repo` varchar(255) COLLATE utf8mb4_general_ci NOT NULL DEFAULT '',
   `comment_type` enum('issue','review') COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'issue',
-  `comment_id` int unsigned NOT NULL,
+  `comment_id` bigint unsigned NOT NULL,
   `number` int unsigned NOT NULL,
   `user` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
   `date` int unsigned DEFAULT NULL,
@@ -119,8 +119,8 @@ CREATE TABLE IF NOT EXISTS `pull_signatures` (
   `user` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
   `type` varchar(32) COLLATE utf8mb4_general_ci NOT NULL,
   `active` tinyint(1) NOT NULL DEFAULT '1',
-  `comment_id` int unsigned NOT NULL,
-  `userid` int unsigned NOT NULL,
+  `comment_id` bigint unsigned NOT NULL,
+  `userid` bigint unsigned NOT NULL,
   `date` int unsigned DEFAULT NULL,
   KEY `pull_signatures_number` (`repo`,`number`,`active`),
   KEY `pull_signatures_type` (`repo`,`user`,`type`),
@@ -154,6 +154,7 @@ CREATE TABLE IF NOT EXISTS `pulls` (
   `date` int unsigned DEFAULT NULL,
   `date_updated` int unsigned DEFAULT NULL,
   `date_pushed` int unsigned DEFAULT NULL,
+  `ready_at` int unsigned DEFAULT NULL,
   `date_closed` int unsigned DEFAULT NULL,
   `date_merged` int unsigned DEFAULT NULL,
   `mergeable` tinyint(1) DEFAULT NULL,
@@ -170,7 +171,8 @@ CREATE TABLE IF NOT EXISTS `pulls` (
   KEY `pulls_state` (`state`),
   KEY `pulls_repo` (`repo`),
   KEY `pulls_date` (`date`),
-  KEY `pulls_date_merged` (`date_merged`)
+  KEY `pulls_date_merged` (`date_merged`),
+  KEY `pulls_ready_at` (`ready_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -182,7 +184,7 @@ CREATE TABLE IF NOT EXISTS `pulls` (
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS `reviews` (
   `repo` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
-  `review_id` int unsigned NOT NULL,
+  `review_id` bigint unsigned NOT NULL,
   `number` int unsigned NOT NULL,
   `body` text COLLATE utf8mb4_general_ci,
   `state` varchar(255) COLLATE utf8mb4_general_ci NOT NULL,
@@ -220,6 +222,8 @@ CREATE TABLE IF NOT EXISTS `roadmap_items` (
   `updated_at` int unsigned DEFAULT NULL,
   `status_at` int unsigned DEFAULT NULL,
   `removed_at` int unsigned DEFAULT NULL,
+  `auto_note` varchar(200) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `auto_at` int unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `roadmap_items_priority` (`priority`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -292,6 +296,42 @@ CREATE TABLE IF NOT EXISTS `project_settings` (
   `updated_by` varchar(39) COLLATE utf8mb4_general_ci DEFAULT NULL,
   `updated_at` int unsigned DEFAULT NULL,
   PRIMARY KEY (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+--
+-- Table structure for tables `initiatives` and `initiative_projects` (the
+-- layer above projects: each initiative's name, goal, owner and rank, and
+-- each project's one home in them; lib/initiatives.js keeps them)
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE IF NOT EXISTS `initiatives` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `slug` varchar(64) COLLATE utf8mb4_general_ci NOT NULL,
+  `name` varchar(120) COLLATE utf8mb4_general_ci NOT NULL,
+  `kind` enum('initiative','upkeep','untracked') COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'initiative',
+  `goal` varchar(255) COLLATE utf8mb4_general_ci NOT NULL DEFAULT '',
+  `owner_login` varchar(39) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `priority` int NOT NULL DEFAULT '0',
+  `status` enum('open','done','dropped') COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'open',
+  `status_at` int unsigned DEFAULT NULL,
+  `created_by` varchar(39) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `created_at` int unsigned DEFAULT NULL,
+  `updated_by` varchar(39) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `updated_at` int unsigned DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `initiatives_slug` (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `initiative_projects` (
+  `project` varchar(64) COLLATE utf8mb4_general_ci NOT NULL,
+  `initiative_id` int unsigned NOT NULL,
+  `set_by` varchar(39) COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `set_at` int unsigned NOT NULL,
+  `baseline_prs` int unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`project`),
+  KEY `initiative_projects_initiative` (`initiative_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!50112 SET @disable_bulk_load = IF (@is_rocksdb_supported, 'SET SESSION rocksdb_bulk_load = @old_rocksdb_bulk_load', 'SET @dummy_rocksdb_bulk_load = 0') */;

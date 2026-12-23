@@ -10,6 +10,16 @@ import {
    todayFromBoard,
 } from '../lib/projects.js';
 import { listItems } from '../lib/roadmap.js';
+import { trackedOnly } from '../lib/initiatives.js';
+import { trackedNow } from './roadmap.js';
+import {
+   callsFrom,
+   callsOrNone,
+   loadDecide,
+   loadProjectPulls,
+   pendingCalls,
+   projectActivity,
+} from '../lib/auto-calls.js';
 import {
    attachIssue,
    detachIssue,
@@ -22,7 +32,6 @@ import {
    addWeeks,
    closedIssues,
    decideProjects,
-   decideQueue,
    decideTurn,
    endOf,
    needsDecision,
@@ -37,6 +46,8 @@ import {
    windowStats,
    prStage,
    MISC_SLUG,
+   planFor,
+   withoutAnswered,
    PROJECT_SLUG,
    STALL_DAYS,
 } from '../shared/dist/index.js';
@@ -56,11 +67,6 @@ function issueOfRequest(from) {
    return typeof from?.issue === 'string' ? parseIssueRef(from.issue) : null;
 }
 
-/** Projects that run with no end: marked on the board, or by the `ongoing`
- * label on their issue. */
-function ongoingSlugs(settings, projects) {
-   return new Set([...settings.ongoing, ...projects.filter(p => p.ongoing).map(p => p.slug)]);
-}
 
 /**
  * Validate the projects config and the requested window, then load the
@@ -83,13 +89,14 @@ function load(req, res) {
       res.status(400).json({ error: window.error || 'project must be one project slug' });
       return null;
    }
-   return Promise.all([loadProjects(settings), loadPullLinks(settings)]).then(
-      ([projects, linked]) =>
+   return Promise.all([loadProjects(settings), loadPullLinks(settings), trackedNow()]).then(
+      ([projects, linked, tracked]) =>
          loadWindow(settings, window.start, window.end, only, linked).then(
             ({ spans, reviews }) => ({
                settings,
                projects,
                linked,
+               tracked,
                stats: windowStats(spans, window.start, window.end, {
                   teamOf: settings.teamOf,
                   reviews,
@@ -103,9 +110,20 @@ function load(req, res) {
  * One record per project for the API: what its issue says, where it stands
  * today, and its numbers for the window. Live projects first in Today's order,
  * then quiet ones, then the rest (done, dropped, or only in the window's
- * history) by slug.
+ * history) by slug. Each says its initiative (its home's slug, or null),
+ * whether it's tracked, and whether it grew while not tracked
+ * (lib/initiatives.js tracking). With `plans` and `pulls` (every project's
+ * PRs, lib/auto-calls.js loadProjectPulls), its plan's status and what the
+ * labeling job reads (projectActivity) too.
  */
-function projectRecords(projects, today, stats, prefix) {
+function projectRecords(
+   projects,
+   today,
+   stats,
+   prefix,
+   { homes, untracked, grown },
+   { plans = [], pulls = new Map() } = {}
+) {
    const bySlug = new Map(projects.map(p => [p.slug, p]));
    const groups = new Map();
    const standing = new Map();
@@ -141,6 +159,9 @@ function projectRecords(projects, today, stats, prefix) {
             : null,
          ongoing: p ? p.ongoing : false,
          parents: p ? p.parents : [],
+         initiative: homes.get(slug)?.initiative.slug ?? null,
+         tracked: !untracked.has(slug),
+         grew: grown.has(slug),
          lead: p ? p.lead : null,
          target: p ? p.target : null,
          fields: p ? p.fields : null,
@@ -148,10 +169,14 @@ function projectRecords(projects, today, stats, prefix) {
          // done or dropped; a slug seen only in the window's history is null
          standing: standing.get(slug) || closedAs,
          open: g ? g.open.map(d => key(d.data)) : [],
+         // its open drafts: listed, counted nowhere (shared isDraft)
+         drafts: g ? g.drafts.map(d => key(d.data)) : [],
          merged_recently: g ? g.merged.map(key) : [],
          people: g ? g.people : [],
          idle_days: g ? g.idleDays : null,
          flags: g ? g.flags : [],
+         status: planFor(slug, plans)?.status ?? null,
+         ...projectActivity(pulls.get(slug) ?? []),
          // its open PRs by where they stand, in the project page's words
          stages: stageCounts(g ? g.open : []),
          window: stats.projects[slug] || null,
@@ -182,13 +207,18 @@ export default {
     * `project`), and which projects each of the board's PRs links. The tab
     * builds Today itself from the live socket pulls, so it moves with the
     * board, and by the same rule as here. Session-authed like /stats-history.
+    * `untracked` lists the Not tracked slugs, `grew` the ones of those Decide
+    * asks about again, with `grew_counts` (PRs `since` it was set not
+    * tracked, against `baseline`) by slug.
     */
    getBoardData: function (req, res) {
       const loaded = load(req, res);
       if (!loaded) return;
       respondOrError(
          res,
-         loaded.then(({ settings, projects, linked, stats }) => {
+         loaded.then(async ({ settings, projects, linked, tracked, stats }) => {
+            // what Pulldasher's calls this pass answer, for the board's Decide
+            const calls = await pendingCalls();
             // the PRs Today is built from: the board's open and recently closed
             const onBoard = new Set(pullManager.getPulls().map(p => key(p.data).toLowerCase()));
             return {
@@ -198,6 +228,10 @@ export default {
                teams_from: settings.teamsFrom,
                decide_rotation: settings.decideRotation,
                ongoing: settings.ongoing,
+               pending_calls: calls,
+               untracked: [...tracked.untracked].sort(),
+               grew: [...tracked.grown.keys()].sort(),
+               grew_counts: Object.fromEntries(tracked.grown),
                projects,
                pull_links: Object.fromEntries(
                   Object.entries(linked).filter(([pull]) => onBoard.has(pull))
@@ -223,7 +257,11 @@ export default {
       if (!loaded) return;
       respondOrError(
          res,
-         loaded.then(({ settings, projects, linked, stats }) => {
+         loaded.then(async ({ settings, projects, linked, tracked, stats }) => {
+            const [plans, history] = await Promise.all([
+               listItems(),
+               loadProjectPulls(settings, linked),
+            ]);
             const now = Date.now() / 1000;
             const pulls = pullManager.getPulls();
             const today = todayFromBoard(pulls, projects, settings.prefix, now, linked);
@@ -232,13 +270,18 @@ export default {
                start: stats.start,
                end: stats.end,
                label_prefix: settings.prefix,
-               projects: projectRecords(projects, today, stats, settings.prefix),
+               projects: projectRecords(projects, today, stats, settings.prefix, tracked, {
+                  plans,
+                  pulls: history,
+               }),
                misc: {
                   open: today.misc.map(d => key(d.data)),
                   window: stats.projects[MISC_SLUG] || null,
                },
                unsorted: { open: today.unsorted.map(d => key(d.data)), window: stats.unsorted },
                double_labeled: today.doubleLabeled.map(d => key(d.data)),
+               // open drafts no listed project holds: counted nowhere
+               drafts: today.drafts.map(d => key(d.data)),
                totals: stats.totals,
                days: stats.days,
             };
@@ -479,8 +522,9 @@ export default {
    /**
     * GET /api/v1/decide -- the decisions owed now, worst first: what the
     * board's Decide view lists (shared/model/decide.ts). Each row names the
-    * project, its roadmap item if it has one, and why it needs a call. A
-    * roadmap write clears it: see `decide` in GET /api/v1.
+    * project, its roadmap item if it has one, its initiative, and why it
+    * needs a call. A roadmap write clears it: see `decide` in GET /api/v1.
+    * Not-tracked projects are left out, but for the ones that grew.
     */
    getDecide: function (req, res) {
       const settings = projectSettings();
@@ -488,51 +532,50 @@ export default {
          res.status(404).json({ error: 'projects are not set up on this Pulldasher' });
          return;
       }
-      const load = Promise.all([loadProjects(settings), listItems(), loadPullLinks(settings)]).then(
-         ([projects, plans, linked]) =>
-            loadWork(settings, { plans, projects }).then(work => [projects, plans, work, linked])
-      );
+      const now = Date.now() / 1000;
+      // the calls Pulldasher makes this pass, so Decide leaves out what they answer
+      const load = trackedNow().then(async tracked => {
+         const d = await loadDecide(settings, tracked, { now });
+         const calls = settings.autoCalls
+            ? await callsOrNone(() => callsFrom(settings, d, Math.floor(now)))
+            : [];
+         return { ...d, rows: withoutAnswered(d.rows, calls), calls, tracked };
+      });
       respondOrError(
          res,
-         load.then(([projects, items, work, linked]) => {
-            const now = Date.now() / 1000;
-            const pulls = pullManager.getPulls();
-            const today = todayFromBoard(pulls, projects, settings.prefix, now, linked);
+         load.then(({ rows, projects, fullToday, tracked, calls }) => {
             const bySlug = new Map(projects.map(p => [p.slug, p]));
-            const open = new Map(today.live.map(g => [g.slug, g.open.length]));
-            const rows = decideQueue({
-               live: decideProjects(today),
-               items,
-               closed: closedIssues(projects),
-               planCounts: new Map(
-                  work.plans.map(p => [
-                     p.planId,
-                     {
-                        openPulls: p.openPulls,
-                        afterEnd: p.afterEnd.length,
-                        afterDone: p.afterDone.length,
-                     },
-                  ])
-               ),
-               issues: new Map(Object.entries(work.projects)),
-               ongoing: ongoingSlugs(settings, projects),
-               // the board's Decide asks by the browser's day: the team's
-               today: teamDay(now),
-               now,
-            });
+            // from the full set: a grown project's row says its open PRs too
+            const open = new Map(fullToday.live.map(g => [g.slug, g.open.length]));
+            const byId = new Map(tracked.initiatives.map(i => [i.id, i]));
             const day = teamDay(now);
             return {
                server_time: Math.floor(now),
                stall_days: STALL_DAYS,
+               // Pulldasher makes the calls that only say what happened
+               // (config.js projects.autoCalls); what this pass's calls
+               // answer isn't asked
+               auto_calls: settings.autoCalls,
+               pending_calls: calls,
                // who takes their turn running this list, this week and next
                runs_this_week: decideTurn(settings.decideRotation, day),
                runs_next_week: decideTurn(settings.decideRotation, addWeeks(day, 1)),
                decisions: rows.map(({ slug, item, reasons }) => {
                   const p = slug ? bySlug.get(slug) : undefined;
+                  // the initiative a goal_reached row asks about, or the project's home
+                  const asked = reasons.find(r => r.kind === 'goal_reached');
+                  const home = asked
+                     ? byId.get(asked.initiative)
+                     : slug
+                     ? tracked.homes.get(slug)?.initiative
+                     : undefined;
                   return {
                      project: slug,
-                     name: item?.name ?? p?.name ?? slug,
-                     lead: item?.lead ?? p?.lead ?? null,
+                     name: item?.name ?? p?.name ?? slug ?? home?.name ?? null,
+                     lead: item?.lead ?? p?.lead ?? (asked ? home?.owner ?? null : null),
+                     initiative: home
+                        ? { id: home.id, slug: home.slug, name: home.name, owner: home.owner }
+                        : null,
                      open: slug ? open.get(slug) ?? 0 : 0,
                      item: item && {
                         id: item.id,
@@ -593,10 +636,15 @@ export default {
             : Promise.resolve({});
       respondOrError(
          res,
-         Promise.all([loadProjects(settings), listItems(), history, links]).then(
-            ([projects, items, past, linked]) => {
+         Promise.all([loadProjects(settings), listItems(), history, links, trackedNow()]).then(
+            ([projects, allItems, allPast, linked, tracked]) => {
                const pulls = pullManager.getPulls();
-               const today = todayFromBoard(pulls, projects, settings.prefix, now, linked);
+               // not-tracked projects leave the load, past and ahead
+               const { today, items, bySlug: past } = trackedOnly(tracked.untracked, {
+                  today: todayFromBoard(pulls, projects, settings.prefix, now, linked),
+                  items: allItems,
+                  bySlug: allPast,
+               });
                const spans = spansFrom(past, liveStarts(today), window.start);
                // the projects with no plan that owe a decision count ahead
                const closed = closedIssues(projects);

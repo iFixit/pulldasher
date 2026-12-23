@@ -145,7 +145,7 @@ function dummyPullLinksFrom(
  */
 export async function dummyWorkInputs(plans: readonly RoadmapItem[]): Promise<WorkInputs> {
    const { pulls, projectLabelPrefix } = await loadDummy();
-   const prefix = projectLabelPrefix ?? 'project:';
+   const prefix = projectLabelPrefix ?? 'P-';
    const linksOf = new Map(Object.entries(DUMMY_LINKS).map(([k, v]) => [k.toLowerCase(), v]));
    const byProject = new Map<string, WorkPull[]>();
    const unlabeled: WorkPull[] = [];
@@ -162,6 +162,7 @@ export async function dummyWorkInputs(plans: readonly RoadmapItem[]): Promise<Wo
          closedAt: p.closed_at ? epoch(p.closed_at) : null,
          state: p.state === 'open' ? 'open' : 'closed',
          links: linksOf.get(issueKey(p)) ?? [],
+         ...(p.draft ? { draft: true } : {}),
       };
       knownPulls.set(issueKey(pull), pull);
       // misc holds unsorted work, not a project: a misc PR joins the

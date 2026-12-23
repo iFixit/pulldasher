@@ -36,8 +36,9 @@ module.exports = {
    // 3. A GitHub webhook on the repo you want to monitor (Settings (on the
    //    repo) > Webhooks > Add webhook)
    //   - The Payload URL should be the externally-visible URL of the Pulldasher
-   //     instance with '/hooks/main' appended and a GET param named `secret`
-   //     containing the secret from `hook_secret` below.
+   //     instance with '/hooks/main' appended. Do NOT put the secret in the URL.
+   //   - Set the webhook's Secret field to `hook_secret` below. GitHub then
+   //     signs every delivery (X-Hub-Signature-256), which Pulldasher verifies.
    //   - Content type should be `application/x-www-form-urlencoded`
    //   - Choose to be sent individual events, and then check the Issue comments,
    //     Issues, Pull requests, Pull request reviews, Pull request review
@@ -54,10 +55,20 @@ module.exports = {
       // webhook/socket traffic. Bulk backfills (bin/refresh-*) pace themselves to
       // stay above this floor and pause when remaining quota hits it, so a large
       // backfill never starves normal operation. Defaults to 1000 if omitted.
+      // Pull backfills and "Refresh all" read pulls over GraphQL, whose points
+      // are a separate hourly budget; the same floor applies to it.
       bulkReserve: 1000,
+      // How many pulls one GraphQL query reads in a pull backfill (about 20
+      // points per 25 pulls). Defaults to 25.
+      // graphqlBatchSize: 25,
       // This will need to be the same secret you use on the Webhooks page for
       // the repo Pulldasher is going to monitor.
-      hook_secret: "some random string to use (?secret=oxwm5gks) to 'secure' github hook handlers",
+      hook_secret: 'a long random string, also entered as the Secret on the GitHub webhook',
+      // TEMPORARY migration fallback: also accept webhooks authenticated by
+      // `?secret=<hook_secret>` in the URL (the old scheme) when they carry no
+      // signature. Leave false; enable only while moving webhooks to signed
+      // deliveries, then set back to false.
+      allowQuerySecret: false,
       // Limit access to specific users or teams.
       requireOrg: 'Limit access to users belonging to this github organization',
       requireTeam:
@@ -66,6 +77,12 @@ module.exports = {
    session: {
       secret: 'secret for signing session cookies',
    },
+
+   // Read-only keys for /api/v1, for a job with no person's token (the
+   // labeling job sends one as its Bearer value): the SHA-256 hex digest of
+   // each key, never the key (printf %s "$KEY" | sha256sum). A key reads
+   // (GET) and never writes.
+   apiReadKeys: [],
 
    // When true (default), GitHub PR reviews with state APPROVED count as CR
    // signoffs without requiring a CR :emoji: tag in the review body.
@@ -112,7 +129,7 @@ module.exports = {
 
    // Projects (optional; leave it out and the Projects tab stays hidden). A PR
    // joins a project through one label, `<labelPrefix><slug>`, for example
-   // `project:workbench`. A project's record is the issue in `repo` carrying
+   // `P-workbench`. A project's record is the issue in `repo` carrying
    // that same label (without `repo`, names come from labels): the title is its name, the
    // assignee its lead, the milestone and its due date the rough target,
    // `parent:<slug>` labels its parents (any number), and an `ongoing` label
@@ -129,7 +146,7 @@ module.exports = {
    // when its body links one of the project's issues ("Parts of #N").
    projects: {
       repo: 'owner/projects',
-      labelPrefix: 'project:',
+      labelPrefix: 'P-',
       // The team's day, for "past its end", "today" and the weekly calls, so
       // the board and /api/v1 agree whoever reads them. Defaults to
       // America/Los_Angeles.
@@ -140,6 +157,41 @@ module.exports = {
       developerTeams: {
          Store: ['login1', 'login2'],
       },
+      // Repos whose projects are Not tracked until someone files them in an
+      // initiative: a project whose every labeled PR is in one of these
+      // leaves Decide, the counts and capacity. One PR in another repo ends
+      // it. Omit or [] for none.
+      // untrackedRepos: ['owner/ops'], // or just 'ops'
+      // Pulldasher makes the roadmap calls that only say what already
+      // happened: a plan picked up again by a new PR, put down after
+      // idleDays with no PR opened, merged or pushed, finished when its
+      // issues close or its hard end passes with nothing open, a plan for a
+      // project with 3 or more PRs and none, and a lead for a plan with
+      // none (its issue's assignee, else its busiest author lately). Each
+      // is recorded as 'pulldasher' with why, and a person's change always
+      // wins. Off unless true: deploy, run bin/auto-calls on the server to
+      // see what it would do, then set it true. Off, Decide asks them.
+      autoCalls: false,
+      idleDays: 28,
+      // Days a PR the labeling job filed waits before it counts toward
+      // picking a plan up or making a new one: the job re-sorts its own
+      // filings, so a fresh one is still a guess. A person's label counts
+      // at once.
+      settleDays: 3,
+      // When a script added project labels with a person's token: a label
+      // `actor` added between `from` and `to` (ISO times, UTC) counts as the
+      // labeling job's, not theirs: in /api/v1/projects `examples`, and it
+      // waits `settleDays` before counting toward an automatic call.
+      machineLabelRuns: [
+         { actor: 'jarstelfox', from: '2026-09-30T06:57:00Z', to: '2026-09-30T07:00:00Z' },
+         { actor: 'jarstelfox', from: '2026-10-10T07:55:00Z', to: '2026-10-10T08:05:00Z' },
+         { actor: 'jarstelfox', from: '2026-10-10T18:14:00Z', to: '2026-10-10T18:51:00Z' },
+         { actor: 'jarstelfox', from: '2026-10-10T19:28:00Z', to: '2026-10-10T19:41:00Z' },
+         { actor: 'jarstelfox', from: '2026-10-10T22:50:00Z', to: '2026-10-11T00:11:00Z' },
+         { actor: 'jarstelfox', from: '2026-10-11T02:35:00Z', to: '2026-10-11T03:10:00Z' },
+         { actor: 'jarstelfox', from: '2026-10-13T22:23:00Z', to: '2026-10-13T22:59:00Z' },
+         { actor: 'jarstelfox', from: '2026-10-13T23:32:00Z', to: '2026-10-13T23:42:00Z' },
+      ],
    },
 
    // The usual MySQL stuff. Like every other MySQL webapp, basically.

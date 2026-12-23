@@ -1,28 +1,31 @@
 import config from './lib/config-loader.js';
 import express from 'express';
-import bodyParser from 'body-parser';
 import expressSession from 'express-session';
 import authManager from './lib/authentication.js';
 import socketAuthenticator from './lib/socket-auth.js';
 import refresh, { startRecentPullsSweep } from './lib/refresh.js';
 import pullManager from './lib/pull-manager.js';
-import git, { observeRateLimit } from './lib/git-manager.js';
+import git from './lib/git-manager.js';
 import dbManager from './lib/db-manager.js';
 import pullQueue from './lib/pull-queue.js';
 import { createRefreshAll } from './lib/refresh-all.js';
 import { createPacer } from './lib/pacer.js';
 import mainController from './controllers/main.js';
 import hooksController from './controllers/githubHooks.js';
+import { redactUrl, useBodyParsers } from './lib/body-parsers.js';
+import { mayRefresh } from './lib/refresh-guard.js';
 import statsController from './controllers/stats.js';
 import userNamesController from './controllers/user-names.js';
 import projectsController from './controllers/projects.js';
 import roadmapController, { canWrite, forgetProjectCaches } from './controllers/roadmap.js';
-import { API_ROUTES, apiIndex } from './controllers/api-routes.js';
+import initiativesController from './controllers/initiatives.js';
+import { API_ROUTES, PROJECT_WRITES, apiIndex } from './controllers/api-routes.js';
 import settingsController from './controllers/settings.js';
 import { syncRepoIssues } from './lib/project-issue-sync.js';
 import { loadSettingsWithRetry } from './lib/settings.js';
 import { issueRepos, projectSettings } from './lib/projects.js';
 import { setOnWorkSynced, syncWork } from './lib/work.js';
+import { runAutoCalls } from './lib/auto-calls.js';
 import { missingMigrations } from './lib/schema-check.js';
 import apiAuth from './lib/api-auth.js';
 import Debug from './lib/debug.js';
@@ -36,11 +39,11 @@ const debug = Debug('pulldasher');
 
 // "Refresh all" compares GitHub with the board, so it waits for the board to
 // load and for the startup refresh, which re-reads every open pull a press
-// would. Its refetches wait on their own pacer, which watches the quota every
-// response reports, webhook refreshes included, so a press yields to them.
+// would. Its refetches are GraphQL batches that wait on their own pacer, which
+// reads the points each of its queries reports used, by anyone on the token,
+// so a press yields to the other GraphQL readers.
 let boardLoaded;
-const refreshAllPacer = createPacer();
-observeRateLimit(refreshAllPacer);
+const refreshAllPacer = createPacer({ resource: 'graphql' });
 const refreshAll = createRefreshAll({
    board: pullManager.getPulls,
    repos: config.repos,
@@ -52,7 +55,6 @@ const refreshAll = createRefreshAll({
 
 const app = express();
 const httpServer = createServer(app);
-const maxPostSize = 1024 * 1024;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -63,8 +65,9 @@ app.set('view engine', 'html');
  * Middleware
  */
 app.use('/public', express.static(__dirname + '/public'));
-app.use(bodyParser.urlencoded({ limit: maxPostSize, extended: false }));
-app.use(bodyParser.json({ limit: maxPostSize }));
+useBodyParsers(app, config.github.hook_secret, {
+   allowQuerySecret: config.github.allowQuerySecret === true,
+});
 app.use(
    expressSession({
       secret: config.session.secret,
@@ -76,7 +79,8 @@ app.use(authManager.passport.initialize());
 app.use(authManager.passport.session());
 
 app.use(function (req, res, next) {
-   reqLogger('%s %s', req.method, req.url);
+   // the legacy webhook URL carries the secret in its query
+   reqLogger('%s %s', req.method, redactUrl(req.url));
    next();
 });
 
@@ -109,8 +113,6 @@ function projectsChanged() {
    forgetProjectCaches();
    pullManager.projectsChanged();
 }
-// every write the Projects tab can see
-const PROJECT_WRITES = ['/project-issues', '/roadmap', '/settings', '/api/v1/project-issues', '/api/v1/roadmap', '/api/v1/settings'];
 app.use(PROJECT_WRITES, function (req, res, next) {
    if (req.method !== 'GET') {
       res.on('finish', function () {
@@ -119,7 +121,15 @@ app.use(PROJECT_WRITES, function (req, res, next) {
    }
    next();
 });
-setOnWorkSynced(projectsChanged);
+// once the work is read again, Pulldasher makes the roadmap calls that only
+// say what happened (lib/auto-calls.js), then open boards fetch again
+setOnWorkSynced(function () {
+   runAutoCalls(projectSettings())
+      .catch(function (err) {
+         console.error('Roadmap calls failed: %s', (err && err.message) || err);
+      })
+      .finally(projectsChanged);
+});
 app.post('/project-issues', canWrite, projectsController.attachIssue);
 app.delete('/project-issues', canWrite, projectsController.detachIssue);
 // the roadmap is the one part of the Projects tab people edit here: reads are
@@ -132,6 +142,14 @@ app.delete('/roadmap/:id', canWrite, roadmapController.remove);
 app.get('/roadmap/:id/updates', roadmapController.updates);
 app.post('/roadmap/:id/updates', canWrite, roadmapController.postUpdate);
 app.delete('/roadmap/:id/updates/:update', canWrite, roadmapController.removeUpdate);
+// initiatives, the layer above projects: read like the roadmap, written
+// behind canWrite, every route under /initiatives (PROJECT_WRITES)
+app.get('/initiatives', initiativesController.list);
+app.post('/initiatives', canWrite, initiativesController.create);
+app.put('/initiatives/file', canWrite, initiativesController.file);
+app.patch('/initiatives/:id', canWrite, initiativesController.update);
+app.delete('/initiatives/:id', canWrite, initiativesController.remove);
+app.post('/initiatives/:id/move', canWrite, initiativesController.move);
 app.get('/settings', settingsController.get);
 app.patch('/settings', canWrite, settingsController.update);
 app.post('/hooks/main', hooksController.main);
@@ -284,14 +302,16 @@ io.on('connection', function (socket) {
    });
 
    socket.on('refresh', function (repo, number) {
-      refresh.pull(repo, number).catch(function (err) {
-         console.error(
-            'Socket "refresh" failed for %s#%s: %s',
-            repo,
-            number,
-            (err && err.message) || err
-         );
-      });
+      mayRefresh(socket, repo, number, config.repos, (r, n) => dbManager.hasPull(r, n))
+         .then(allowed => allowed && refresh.pull(repo, number))
+         .catch(function (err) {
+            console.error(
+               'Socket "refresh" failed for %s#%s: %s',
+               repo,
+               number,
+               (err && err.message) || err
+            );
+         });
    });
 
    // GitHub's requested_reviewers is now the only claim state (see

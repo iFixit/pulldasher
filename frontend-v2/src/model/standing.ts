@@ -4,7 +4,7 @@ import { issueKey } from '../../../shared/model/issueRef';
 // the small module, so the review board doesn't load the projects model
 import { MISC_SLUG, projectOf } from '../../../shared/model/projectLabel';
 import type { PullLinks } from '../../../shared/model/projects';
-import type { RoadmapStatus } from '../../../shared/model/roadmap';
+import { planFor, type RoadmapStatus } from '../../../shared/model/roadmap';
 import type { DerivedPull } from '../../../shared/model/status';
 import { isDummy } from '../backend/dummy';
 import { backend } from '../backend/socket';
@@ -36,13 +36,13 @@ const store = createMemoryStore<{ standing: ProjectStanding | null }>({ standing
  * from its PRs already says active there). Loaded only on the dummy board,
  * so the fixtures stay out of the review board's bundle. */
 async function dummyStanding(): Promise<ProjectStanding> {
-   const [{ dummyPullLinks }, { loadRoadmap, readRoadmap }, { planFor }] = await Promise.all([
+   const [{ dummyPullLinks }, { loadRoadmap, readRoadmap }] = await Promise.all([
       import('./workData'),
       import('./roadmapData'),
-      import('../../../shared/model/roadmap'),
    ]);
    await loadRoadmap();
-   const items = readRoadmap().items ?? [];
+   // every plan, not-tracked ones too: the review board ranks every PR
+   const items = readRoadmap({ all: true }).items ?? [];
    const plans: ProjectStanding['plans'] = {};
    for (const slug of new Set(items.flatMap(i => (i.project ? [i.project] : [])))) {
       const plan = planFor(slug, items);
