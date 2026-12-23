@@ -74,7 +74,9 @@ cursor is already pointing at.
 **Closed rows are receipts, and there is exactly one closed anatomy**
 (`ClosedRow`): merged/closed badge (its own popover door — a closed pull's
 only remaining fact is when it landed) · avatar · title · repo# · age. No
-rail — nothing is left to act on. Every lens that shows closed pulls renders
+rail — nothing is left to act on. A lens may add one fact at the right edge
+(`aside`, the Merged tab's deploy stage), which moves under the title on a
+phone. Every lens that shows closed pulls renders
 this component; never a second hand-rolled closed card.
 
 **Every card that shows a PR is a board row** — fold contents, popover

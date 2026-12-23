@@ -68,6 +68,7 @@ import { Ci } from './views/Ci';
 import { Stats } from './views/Stats';
 import type { ProjectsNav } from './views/Projects';
 import { Search } from './views/Search';
+import { readMergedNav, writeMergedNav, type MergedNav } from './model/merged';
 import { Settings } from './components/Settings';
 import { FinishLine } from './components/FinishLine';
 
@@ -75,6 +76,8 @@ export type { Lens };
 
 // The Projects tab is for whoever plans the work; reviewers never open it, so
 // its code (and the chart and calendar chunks under it) loads only on demand.
+// Merged reads its own list from the server, a tab few open each visit
+const Merged = lazy(() => import('./views/Merged').then(m => ({ default: m.Merged })));
 const Projects = lazy(() => import('./views/Projects').then(m => ({ default: m.Projects })));
 // My work lists your projects in the Projects tab's own words, so it carries
 // the projects model; it loads on its own too (fetched once the board is up,
@@ -83,7 +86,7 @@ const Projects = lazy(() => import('./views/Projects').then(m => ({ default: m.P
 const loadMyWork = () => import('./views/MyWork').then(m => ({ default: m.MyWork }));
 const MyWork = lazy(loadMyWork);
 
-const LENSES: Lens[] = ['review', 'mine', 'team', 'projects', 'classic', 'ci', 'stats'];
+const LENSES: Lens[] = ['review', 'mine', 'team', 'projects', 'classic', 'ci', 'merged', 'stats'];
 
 /** every actionState bucket, for validating the `state=` hash param against */
 const ACTION_STATE_KEYS: ActionStateKey[] = [
@@ -121,6 +124,8 @@ interface HashState {
    /** the Projects tab's own state: the view, an open project page, the
     * date range, and the list's and roadmap's controls */
    projects: ProjectsNav;
+   /** the Merged tab's search and filters */
+   merged: MergedNav;
 }
 
 /**
@@ -189,6 +194,7 @@ function readHash(): HashState {
          only: p.get('only') || null,
          psort: p.get('psort') ?? '',
       },
+      merged: readMergedNav(p),
    };
 }
 
@@ -226,6 +232,7 @@ function buildHash(s: HashState): string {
    if (s.projects.who) p.set('who', s.projects.who);
    if (s.projects.only) p.set('only', s.projects.only);
    if (s.projects.psort) p.set('psort', s.projects.psort);
+   writeMergedNav(p, s.merged);
    return p.toString();
 }
 
@@ -379,6 +386,19 @@ export function App() {
       () => urlState.drafts ?? getSettings().draftsMode
    );
    const [projectsNav, setProjectsNav] = useState<ProjectsNav>(() => urlState.projects);
+   const [mergedNav, setMergedNav] = useState<MergedNav>(() => urlState.merged);
+   // the Merged tab's picks: every repo and person the live board knows
+   const mergedRepos = useMemo(
+      () => [...new Set([...pulls.map(p => p.data.repo), ...closed.map(p => p.repo)])].sort(),
+      [pulls, closed]
+   );
+   const mergedPeople = useMemo(
+      () =>
+         [
+            ...new Set([...pulls.map(p => p.data.user.login), ...closed.map(p => p.user.login)]),
+         ].sort((a, b) => a.localeCompare(b)),
+      [pulls, closed]
+   );
    // a click that narrows by find (a lead, a team cell) wants its own history
    // entry even though find itself isn't tracked below (typing must keep
    // replacing) — recorded here, spent once by the history effect
@@ -439,6 +459,7 @@ export function App() {
          reveal,
          drafts: draftsMode !== settings.draftsMode ? draftsMode : null,
          projects: projectsNav,
+         merged: mergedNav,
       }),
       [
          lens,
@@ -451,6 +472,7 @@ export function App() {
          draftsMode,
          settings.draftsMode,
          projectsNav,
+         mergedNav,
       ]
    );
    // View changes (lens switches, opening or leaving a project page, and
@@ -526,6 +548,7 @@ export function App() {
          setReveal(h.reveal);
          setDraftsMode(h.drafts ?? getSettings().draftsMode);
          setProjectsNav(h.projects);
+         setMergedNav(h.merged);
          // the hash is the whole view, scope included: applying a saved
          // search (or walking history) must land its repos/authors too.
          // Primed, not persisted — same rule as opening a shared link.
@@ -1195,6 +1218,7 @@ export function App() {
                      {projectLabelPrefix && tab('projects', LENS_LABELS.projects)}
                      {tab('classic', LENS_LABELS.classic)}
                      {tab('ci', LENS_LABELS.ci)}
+                     {tab('merged', LENS_LABELS.merged)}
                      {tab('stats', LENS_LABELS.stats)}
                   </nav>
                   <LensMenu
@@ -1433,6 +1457,16 @@ export function App() {
                      navigate={navigateProjects}
                      opts={rowOpts}
                      me={me}
+                  />
+               </Suspense>
+            )}
+            {initialized && !searching && lens === 'merged' && (
+               <Suspense fallback={null}>
+                  <Merged
+                     nav={mergedNav}
+                     setNav={setMergedNav}
+                     repos={mergedRepos}
+                     people={mergedPeople}
                   />
                </Suspense>
             )}

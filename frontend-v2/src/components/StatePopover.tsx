@@ -393,7 +393,11 @@ export function StatePopover({
  * merged/closed pull has no state to restate, no facts left to owe anyone,
  * just when it landed and a link to the record.
  */
-export function ClosedBadgeTrigger({ pull }: { pull: PullData }) {
+export function ClosedBadgeTrigger({
+   pull,
+}: {
+   pull: Pick<PullData, 'repo' | 'number' | 'merged_at' | 'closed_at' | 'updated_at' | 'user'>;
+}) {
    const merged = !!pull.merged_at;
    const closedAt = closedEpoch(pull);
    return (

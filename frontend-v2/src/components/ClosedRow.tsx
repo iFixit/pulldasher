@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import type { PullData } from '../../../shared/types';
 import { ago, closedEpoch } from '../../../shared/format';
 import { PullTitleLink, RepoRef } from './bits';
@@ -14,13 +14,24 @@ import { ClosedBadgeTrigger } from './StatePopover';
  * Nothing here truncates: the title wraps instead.
  * Memoized like Row: closed rows live in folds that re-render with every
  * publish, but a closed pull's data never changes again.
+ *
+ * `aside` is a fact the row's context adds at the right edge, or on a phone
+ * under the title, whose room it would take: the Merged tab's deploy stage.
+ * It is never a control; a closed pull has nothing left to act on.
  */
+export type ClosedPull = Pick<
+   PullData,
+   'repo' | 'number' | 'title' | 'body' | 'merged_at' | 'closed_at' | 'updated_at' | 'user'
+>;
+
 export const ClosedRow = memo(function ClosedRow({
    pull,
    lastSeen,
+   aside,
 }: {
-   pull: PullData;
+   pull: ClosedPull;
    lastSeen?: number;
+   aside?: ReactNode;
 }) {
    const merged = !!pull.merged_at;
    const closedAt = closedEpoch(pull);
@@ -51,11 +62,24 @@ export const ClosedRow = memo(function ClosedRow({
                   stretch
                />
             </span>
-            <span className="flex items-center gap-2 text-xs whitespace-nowrap text-ink-3">
+            <span className="flex flex-wrap items-center gap-x-2 text-xs whitespace-nowrap text-ink-3">
                <RepoRef repo={pull.repo} number={pull.number} />
                <span className="tabular-nums">{ago(closedAt)} ago</span>
+               {aside && (
+                  <span data-aside className="min-w-0 wrap-anywhere whitespace-normal sm:hidden">
+                     {aside}
+                  </span>
+               )}
             </span>
          </span>
+         {aside && (
+            <span
+               data-aside
+               className="hidden max-w-36 flex-none text-right text-xs wrap-anywhere sm:block"
+            >
+               {aside}
+            </span>
+         )}
       </div>
    );
 });

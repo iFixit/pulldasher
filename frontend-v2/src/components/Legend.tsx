@@ -3,6 +3,7 @@ import { CircleHelp, Flag, Heart, Star } from 'lucide-react';
 import { HeaderIconButton } from './bits';
 import { Icon } from './Icon';
 import { Popover } from './Popover';
+import { StageDot } from './StageDot';
 import { eyebrowText } from './WordGroups';
 
 /** a keycap, sized to the legend's small type */
@@ -175,6 +176,54 @@ export function Legend() {
             <Item
                term={<span className="text-ink-2">Settings</span>}
                def="under Finish line, or the cog in the list: Pop up opens the list by itself when you go over (off by default), Header count only waits for a click, Off hides it. Esc or ✕ closes it, unless you’ve chosen to hold to close"
+            />
+         </Group>
+
+         <Group title="Merged">
+            <Item
+               term={
+                  <span className="inline-flex items-center gap-1.5 text-ink-3">
+                     <StageDot tone="slate" />
+                     Waiting to deploy
+                  </span>
+               }
+               def="merged since the repo’s last deploy (its last-deploy tag); goes out with the next one. When deploys are locked, the line above the list says so"
+            />
+            <Item
+               term={
+                  <span className="inline-flex items-center gap-1.5 text-ink-3">
+                     <StageDot tone="ok" />
+                     Deployed
+                  </span>
+               }
+               def="on production. Shown for two weeks after the merge; older merges say nothing. A repo whose deploy Pulldasher doesn’t follow shows no stage"
+            />
+            <Item
+               term={
+                  <span className="inline-flex items-center gap-1.5 text-ink-3">
+                     <StageDot tone="slate" />
+                     Deploying
+                  </span>
+               }
+               def="a repo that deploys from GitHub Actions: its deploy workflow is running for this merge"
+            />
+            <Item
+               term={
+                  <span className="inline-flex items-center gap-1.5 font-medium text-bad">
+                     <StageDot tone="bad" />
+                     Deploy failed
+                  </span>
+               }
+               def="its deploy workflow failed and no deploy since has gone out. Stays until one does"
+            />
+            <Item
+               term={
+                  <span className="inline-flex items-center gap-1.5 text-ink-3">
+                     <StageDot tone="ok" />
+                     Live on merge
+                  </span>
+               }
+               def="no deploy workflow ran for it: the code runs straight from the branch. Shown for two weeks, like Deployed"
             />
          </Group>
 
