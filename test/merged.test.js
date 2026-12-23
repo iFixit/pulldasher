@@ -237,3 +237,21 @@ test('mergedList: a repo that deploys from workflows gets its stages and counts'
       checked_at: WF.CHECKED,
    });
 });
+
+test('mergedList: a stale deploy record says so', async () => {
+   const { query } = fakeQuery([ROW], []);
+   const checked = Date.parse('2026-12-14T19:00:00Z') / 1000;
+   const info = {
+      ...deployInfo({ tag: 'last-deploy', branch: 'master' }, { commits: [] }, false, checked),
+      stale: true,
+   };
+   const list = mergedList({
+      query,
+      deploy: async () => info,
+      repos: async () => [],
+      prefix: 'P-',
+   });
+   const { body } = await list({});
+   assert.equal(body.deploys['iFixit/ifixit'].stale, true);
+   assert.equal(body.deploys['iFixit/ifixit'].checked_at, checked);
+});

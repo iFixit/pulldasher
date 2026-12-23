@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
    deployInfo,
+   deployReader,
    deployRepos,
    deployStage,
    pullNumberOf,
@@ -123,7 +124,7 @@ function fakeRest({ compare = COMPARE, lock = true, compareStatus = null } = {})
 
 test('readDeploy compares the tag with the branch and reads the lock tag', async () => {
    const rest = fakeRest();
-   const info = await readDeploy(rest, REPO, CHECKED);
+   const info = await readDeploy(rest, REPO, () => CHECKED);
    assert.equal(info.locked, true);
    assert.deepEqual(info.undeployed, [67278, 67300]);
    assert.deepEqual(rest.calls, [
@@ -141,13 +142,25 @@ test('readDeploy compares the tag with the branch and reads the lock tag', async
    ]);
 });
 
+test('readDeploy is checked when GitHub answers, however long that took', async () => {
+   let clock = CHECKED;
+   const rest = fakeRest();
+   const { compareCommits } = rest.repos;
+   rest.repos.compareCommits = async args => {
+      clock += 1800; // sat out a rate limit
+      return compareCommits(args);
+   };
+   const info = await readDeploy(rest, REPO, () => clock);
+   assert.equal(info.checked_at, CHECKED + 1800);
+});
+
 test('readDeploy: no lock tag on GitHub reads as unlocked', async () => {
-   const info = await readDeploy(fakeRest({ lock: false }), REPO, CHECKED);
+   const info = await readDeploy(fakeRest({ lock: false }), REPO, () => CHECKED);
    assert.equal(info.locked, false);
 });
 
 test('readDeploy: a missing deploy tag comes back as an error record', async () => {
-   const info = await readDeploy(fakeRest({ compareStatus: 404 }), REPO, CHECKED);
+   const info = await readDeploy(fakeRest({ compareStatus: 404 }), REPO, () => CHECKED);
    assert.equal(info.error, 'no last-deploy tag');
    assert.equal(deployStage(pull(1, CHECKED - 10), info), null);
 });
@@ -156,7 +169,7 @@ test('readDeploy’s compare arguments make the URL GitHub serves (no network)',
    const { Octokit } = await import('@octokit/rest');
    const real = new Octokit().rest;
    const rest = fakeRest();
-   await readDeploy(rest, REPO, CHECKED);
+   await readDeploy(rest, REPO, () => CHECKED);
    const [, args] = rest.calls.find(([kind]) => kind === 'compare');
    const { method, url } = real.repos.compareCommits.endpoint(args);
    assert.equal(method, 'GET');
@@ -244,7 +257,7 @@ function fakeActionsRest({ status = null } = {}) {
 
 test('readDeploy for a workflow repo: one commit listing and one run listing', async () => {
    const rest = fakeActionsRest();
-   const info = await readDeploy(rest, WF.REPO, WF.CHECKED);
+   const info = await readDeploy(rest, WF.REPO, () => WF.CHECKED);
    assert.equal(info.stages[103], 'failed');
    assert.deepEqual(rest.calls, [
       ['commits', { owner: 'acme', repo: 'tools', sha: 'main', per_page: 100 }],
@@ -263,8 +276,113 @@ test('readDeploy for a workflow repo: one commit listing and one run listing', a
 });
 
 test('readDeploy for a workflow repo: a failed read is an error record', async () => {
-   const info = await readDeploy(fakeActionsRest({ status: 403 }), WF.REPO, WF.CHECKED);
+   const info = await readDeploy(fakeActionsRest({ status: 403 }), WF.REPO, () => WF.CHECKED);
    assert.equal(info.error, 'could not read GitHub');
    assert.equal(info.kind, 'workflows');
    assert.equal(deployStage(wfPull(103, 'c103'), info), null);
+});
+
+// ---- the reader: a record per repo, never waited on past the cap ----
+
+const settled = () => new Promise(setImmediate);
+
+/** a deployReader on a held clock, whose reads answer when told to */
+function heldReader(repoConfig = REPO) {
+   const h = { now: CHECKED * 1000, reads: [], waits: [] };
+   h.get = deployReader(null, repoConfig, {
+      read: () => new Promise((resolve, reject) => h.reads.push({ resolve, reject })),
+      now: () => h.now,
+      wait: ms => new Promise(resolve => h.waits.push({ ms, up: resolve })),
+   });
+   return h;
+}
+const record = checkedAt => deployInfo(REPO, COMPARE, true, checkedAt);
+
+test('deployReader keeps an answer for its time and shares one read', async () => {
+   const h = heldReader();
+   const asked = [h.get(), h.get()];
+   await settled();
+   assert.equal(h.reads.length, 1);
+   h.reads[0].resolve(record(CHECKED));
+   assert.deepEqual(await Promise.all(asked), [record(CHECKED), record(CHECKED)]);
+   h.now += 119_000;
+   await h.get();
+   assert.equal(h.reads.length, 1);
+   h.now += 2_000;
+   h.get();
+   await settled();
+   assert.equal(h.reads.length, 2);
+});
+
+test('deployReader gives up waiting, reads on, and never piles up or keeps the timeout', async () => {
+   const h = heldReader();
+   const first = h.get();
+   await settled();
+   assert.equal(h.waits[0].ms, 1500);
+   h.waits[0].up();
+   const info = await first;
+   assert.equal(info.error, 'GitHub hasn’t answered yet');
+   assert.equal(info.branch, 'master');
+   assert.equal(deployStage(pull(1, CHECKED - 10), info), null);
+   // still stuck: answered at once, with no second read or wait
+   assert.equal((await h.get()).error, 'GitHub hasn’t answered yet');
+   assert.deepEqual([h.reads.length, h.waits.length], [1, 1]);
+   // the read lands behind the scenes and the next request has it
+   h.reads[0].resolve(record(CHECKED));
+   await settled();
+   assert.deepEqual(await h.get(), record(CHECKED));
+   assert.equal(h.reads.length, 1);
+});
+
+test('deployReader falls back on the last good record, marked stale, for an hour', async () => {
+   const h = heldReader();
+   const first = h.get();
+   await settled();
+   h.reads[0].resolve(record(CHECKED));
+   await first;
+   h.now += 180_000;
+   const slow = h.get();
+   await settled();
+   h.waits[1].up();
+   assert.deepEqual(await slow, { ...record(CHECKED), stale: true });
+   // the read then fails: still the last good one, asked again once its time is up
+   h.reads[1].resolve({ branch: 'master', tag: 'last-deploy', error: 'could not read GitHub' });
+   await settled();
+   assert.deepEqual(await h.get(), { ...record(CHECKED), stale: true });
+   assert.equal(h.reads.length, 2);
+   h.now += 3600_000;
+   const late = h.get();
+   await settled();
+   h.waits[2].up();
+   assert.equal((await late).error, 'GitHub hasn’t answered yet');
+});
+
+test('deployReader: a missing tag is an answer, not a reason for the last record', async () => {
+   const h = heldReader();
+   const first = h.get();
+   await settled();
+   h.reads[0].resolve(record(CHECKED));
+   await first;
+   h.now += 180_000;
+   const next = h.get();
+   await settled();
+   h.reads[1].resolve({ branch: 'master', tag: 'last-deploy', error: 'no last-deploy tag' });
+   assert.equal((await next).error, 'no last-deploy tag');
+});
+
+test('deployReader: a read that throws is an error record, before or after the wait', async () => {
+   const h = heldReader(WF.REPO);
+   const first = h.get();
+   await settled();
+   h.reads[0].reject(new Error('boom'));
+   assert.equal((await first).error, 'could not read GitHub');
+   assert.equal((await first).kind, 'workflows');
+   h.now += 180_000;
+   const next = h.get();
+   await settled();
+   h.waits[1].up();
+   await next;
+   h.reads[1].reject(new Error('boom')); // an unhandled rejection would fail the run
+   await settled();
+   assert.equal((await h.get()).error, 'could not read GitHub');
 });

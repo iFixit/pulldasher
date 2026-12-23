@@ -71,7 +71,8 @@ export const API_ROUTES = [
          'tag: deployed, waiting (merged since the tag), locked (waiting, and the lock tag is up); or ' +
          'deploy workflows: deploying (a deploy run queued or running), deployed, failed (its deploy ' +
          'failed, nothing since went out), live (no deploy workflow ran for it); either way ' +
-         'elsewhere (merged into another branch), or null (not known); `deploys` says each repo’s; ' +
+         'elsewhere (merged into another branch), or null (not known); `deploys` says each repo’s, ' +
+         '`stale` when GitHub hasn’t given a newer one since its `checked_at`; ' +
          '`repos` lists every repo with a merge, busiest first',
    },
    {

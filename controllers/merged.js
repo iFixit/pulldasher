@@ -2,7 +2,7 @@ import config from '../lib/config-loader.js';
 import db from '../lib/db.js';
 import git from '../lib/git-manager.js';
 import { sharedValue } from '../lib/ttl-cache.js';
-import { deployRepos, deployStage, readDeploy } from '../lib/deploy-stage.js';
+import { deployReader, deployRepos, deployStage } from '../lib/deploy-stage.js';
 import {
    labelsQuery,
    mergedQueries,
@@ -11,8 +11,6 @@ import {
 } from '../lib/merged.js';
 import { DEFAULT_PROJECT_PREFIX } from '../shared/dist/index.js';
 
-/** how long a repo's deploy record is kept: two GETs per repo per this */
-const DEPLOY_TTL_MS = 2 * 60 * 1000;
 /** how long the repo picker's list is kept: a new repo's first merge can wait */
 const REPOS_TTL_MS = 10 * 60 * 1000;
 
@@ -28,11 +26,19 @@ export async function mergedRepos(query) {
 /** What a repo's deploy record says about the deploy as a whole, for the
  * response's `deploys`: the stage of each pull is on the pull. */
 function deploySummary(info) {
+   // read a while ago: GitHub hasn't given a newer one (deployReader)
+   const stale = info.stale ? { stale: true } : {};
    if (info.kind === 'workflows') {
       const base = { kind: 'workflows', branch: info.branch, workflows: info.workflows };
       if (info.error) return { ...base, error: info.error };
       // merges of the listed ones whose deploy is running, or failed
-      return { ...base, deploying: info.deploying, failed: info.failed, checked_at: info.checked_at };
+      return {
+         ...base,
+         deploying: info.deploying,
+         failed: info.failed,
+         checked_at: info.checked_at,
+         ...stale,
+      };
    }
    if (info.error) return { kind: 'tag', tag: info.tag, branch: info.branch, error: info.error };
    return {
@@ -45,6 +51,7 @@ function deploySummary(info) {
       // PRs merged since the tag (whole only when the compare listed every commit)
       waiting_pulls: info.undeployed.length,
       checked_at: info.checked_at,
+      ...stale,
    };
 }
 
@@ -52,7 +59,8 @@ function deploySummary(info) {
  * The merged list, with its collaborators passed in so a test can stand in
  * for MySQL and GitHub. `query(sql, params)` resolves to rows; `deploy(repo)`
  * to that repo's deploy record (lib/deploy-stage.js), or null for a repo
- * with none configured; `repos()` to every repo with a merge.
+ * with none configured, and must be quick and never reject (deployReader):
+ * the rows are ready and wait for it; `repos()` to every repo with a merge.
  */
 export function mergedList({ query, deploy, repos: allRepos, prefix }) {
    return async function list(reqQuery) {
@@ -101,12 +109,10 @@ export function mergedList({ query, deploy, repos: allRepos, prefix }) {
    };
 }
 
-/** One shared, TTL'd deploy read per configured repo. */
-function deployReader(rest, deploys) {
-   const byRepo = new Map(
-      deployRepos(deploys).map(c => [c.repo, sharedValue(DEPLOY_TTL_MS, () => readDeploy(rest, c))])
-   );
-   return repo => (byRepo.has(repo) ? byRepo.get(repo).get() : Promise.resolve(null));
+/** One shared deploy reader per configured repo. */
+function deployReaders(rest, deploys) {
+   const byRepo = new Map(deployRepos(deploys).map(c => [c.repo, deployReader(rest, c)]));
+   return async repo => byRepo.get(repo)?.() ?? null;
 }
 
 let list = null;
@@ -117,7 +123,7 @@ function defaultList() {
    list = mergedList({
       query,
       repos: () => repos.get(),
-      deploy: deployReader(git.github, config.deploys),
+      deploy: deployReaders(git.github, config.deploys),
       prefix: config.projects?.labelPrefix || DEFAULT_PROJECT_PREFIX,
    });
    return list;
