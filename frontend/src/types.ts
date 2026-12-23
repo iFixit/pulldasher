@@ -104,7 +104,7 @@ export class PullData {
       owner: {
         login: string;
       };
-    };
+    } | null;
   };
   base: {
     ref: string;

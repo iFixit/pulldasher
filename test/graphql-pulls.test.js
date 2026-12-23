@@ -117,6 +117,32 @@ test("a GraphQL batch writes the same rows as REST for every recorded pull", asy
   }
 });
 
+test("a pull whose head repo was deleted refreshes over REST and GraphQL alike", async (t) => {
+  // GitHub answers null for the repo on both APIs
+  const { rest, graphql } = structuredClone(recorded);
+  const [number] = recorded.numbers;
+  rest[`GET /repos/${recorded.repo}/pulls/${number}`].body.head.repo = null;
+  const answer = graphql[0].body;
+  for (const pull of Object.values(answer.data.repository)) {
+    if (pull.number === number) pull.headRepository = null;
+  }
+  fakeGithub(t, { rest, graphql: () => answer });
+
+  forgetHints();
+  const overRest = await gitManager.parse(
+    await gitManager.getPull(recorded.repo, number)
+  );
+  forgetHints();
+  const { records } = await getPulls(recorded.repo, recorded.numbers);
+  const overGraphql = await graphqlPulls.parse(
+    records.find((r) => r.githubPull.number === number)
+  );
+
+  assert.equal(overRest.data.head.repo, null);
+  assert.equal(overGraphql.data.head.repo, null);
+  assert.deepEqual(rows(overGraphql), rows(overRest));
+});
+
 test("the GraphQL path asks REST nothing but who the bot is", async (t) => {
   const calls = fakeGithub(t, {
     rest: recorded.rest,
