@@ -380,7 +380,12 @@ itself uses the same handlers through `/roadmap`, with its session.
 
 Pulldasher also re-lists every tracked repo's open PRs once an hour and
 refreshes only the ones its database has wrong, so a lost webhook can't leave
-a merged PR counted as open.
+a merged PR counted as open. At startup and every 20 minutes it also searches
+each owner in `repos` for PRs updated in the last day and re-reads the changed
+ones, which brings back a push, comment, review or stamp whose webhook was lost.
+A check result alone doesn't count as an update on GitHub, so one lost on its own
+waits for the PR's next change or **Refresh all**, as does anything lost for over
+a day.
 
 ## Architecture
 

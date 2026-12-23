@@ -186,17 +186,9 @@ missingMigrations()
    })
    .catch(err => console.error('Checking the schema failed: %s', (err && err.message) || err));
 
-// Read before webhooks and the startup refresh write any pull: the first sweep
-// reaches back to it, so events dropped while the server was down get re-read.
-let latestPullUpdate = null;
-
+debug('Loading all recent pulls from the DB');
 dbManager
-   .getLatestPullUpdate()
-   .then(function (latest) {
-      latestPullUpdate = latest;
-      debug('Loading all recent pulls from the DB');
-      return dbManager.getRecentPulls(pullManager.getOldestAllowedPullTimestamp());
-   })
+   .getRecentPulls(pullManager.getOldestAllowedPullTimestamp())
    .then(function (pulls) {
       debug('Loaded %s pulls', pulls.length);
       pullQueue.pause();
@@ -207,8 +199,10 @@ dbManager
    })
    .then(function () {
       debug('Refreshing all open pulls from the API');
-      refresh.openPulls().finally(boardLoaded);
-      startRecentPullsSweep(refresh, config.repos, latestPullUpdate);
+      refresh.openPulls().finally(function () {
+         boardLoaded();
+         startRecentPullsSweep(refresh, config.repos);
+      });
       syncProjectIssues();
       syncAttachedIssues();
    })
