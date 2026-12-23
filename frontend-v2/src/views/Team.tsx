@@ -195,19 +195,21 @@ export function Team({
    const dirForced = personalTeams.length === 0 || outsidePick;
    const dirOpen = dirForced || isOpen(DIR_KEY);
 
-   const owesMark = (login: string) =>
-      (owes.get(login)?.length ?? 0) > 0 && (
-         <span
-            className="inline-flex items-center gap-0.5 text-[11px] font-semibold tabular-nums"
-            style={{ color: 'var(--warn)' }}
-            title={`${owes.get(login)!.length} review${
-               owes.get(login)!.length === 1 ? '' : 's'
-            } asked of them`}
-         >
-            <span className="pip pip-stale" />
-            {owes.get(login)!.length}
-         </span>
+   const owesMark = (login: string) => {
+      const owed = owes.get(login)?.length ?? 0;
+      return (
+         owed > 0 && (
+            <span
+               className="inline-flex items-center gap-0.5 text-[11px] font-semibold tabular-nums"
+               style={{ color: 'var(--warn)' }}
+               title={`${owed} review${owed === 1 ? '' : 's'} asked of them`}
+            >
+               <span className="pip pip-stale" />
+               {owed}
+            </span>
+         )
       );
+   };
 
    // one member row: avatar, name, open count, owed pip — the same person
    // treatment in a roster section and in the directory

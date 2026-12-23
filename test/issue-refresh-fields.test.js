@@ -13,7 +13,7 @@ function githubWithFieldsDown() {
       const { pathname } = new URL(typeof url === 'string' ? url : url.url);
       const labeled = {
          event: 'labeled',
-         label: { name: 'project:workbench' },
+         label: { name: 'P-workbench' },
          actor: { login: 'dana' },
          created_at: '2026-09-20T10:01:00Z',
       };

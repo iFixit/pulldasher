@@ -197,8 +197,9 @@ export function unique<T>(xs: T[]): T[] {
 function requiredStatuses(pull: PullData, spec?: RepoSpec): CommitStatus[] {
    const onHead = pull.status.commit_statuses.filter(s => s.data.sha === pull.head.sha);
    const statuses = onHead.length ? onHead : pull.status.commit_statuses;
-   if (spec?.requiredStatuses?.length) {
-      return statuses.filter(s => spec.requiredStatuses!.includes(s.data.context));
+   const required = spec?.requiredStatuses;
+   if (required?.length) {
+      return statuses.filter(s => required.includes(s.data.context));
    }
    const ignored = new Set(spec?.ignoredStatuses ?? []);
    return statuses.filter(s => !ignored.has(s.data.context));

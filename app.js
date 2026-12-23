@@ -5,7 +5,7 @@ import authManager from './lib/authentication.js';
 import socketAuthenticator from './lib/socket-auth.js';
 import refresh from './lib/refresh.js';
 import pullManager from './lib/pull-manager.js';
-import git, { observeRateLimit } from './lib/git-manager.js';
+import git from './lib/git-manager.js';
 import dbManager from './lib/db-manager.js';
 import pullQueue from './lib/pull-queue.js';
 import { createRefreshAll } from './lib/refresh-all.js';
@@ -40,11 +40,11 @@ const debug = Debug('pulldasher');
 
 // "Refresh all" compares GitHub with the board, so it waits for the board to
 // load and for the startup refresh, which re-reads every open pull a press
-// would. Its refetches wait on their own pacer, which watches the quota every
-// response reports, webhook refreshes included, so a press yields to them.
+// would. Its refetches are GraphQL batches that wait on their own pacer, which
+// reads the points each of its queries reports used, by anyone on the token,
+// so a press yields to the other GraphQL readers.
 let boardLoaded;
-const refreshAllPacer = createPacer();
-observeRateLimit(refreshAllPacer);
+const refreshAllPacer = createPacer({ resource: 'graphql' });
 const refreshAll = createRefreshAll({
    board: pullManager.getPulls,
    repos: config.repos,

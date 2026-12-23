@@ -49,7 +49,9 @@ import './styles.css';
    console.log('%c' + art, 'font-family: monospace; line-height: 1em; white-space: pre;');
 })();
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root');
+if (!root) throw new Error('index.html is missing its #root element');
+createRoot(root).render(
    <StrictMode>
       <App />
    </StrictMode>

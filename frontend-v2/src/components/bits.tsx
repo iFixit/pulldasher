@@ -324,8 +324,8 @@ export function PullTitleLink({
                // layer (z 0) — without it the pointer hit-tests the ::after,
                // the span never sees mouseenter, and the door never opens;
                // still inside the anchor, so a click navigates as before
-               trigger={({ onClick: _pin, ...t }) => (
-                  <span {...t} className="pd-raise">
+               trigger={t => (
+                  <span {...t} onClick={undefined} className="pd-raise">
                      {title}
                   </span>
                )}

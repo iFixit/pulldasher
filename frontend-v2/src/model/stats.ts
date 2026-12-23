@@ -29,7 +29,10 @@ export interface StatusCount {
 export function statusBreakdown(pulls: DerivedPull[]): StatusCount[] {
    const by = new Map<Status, number>();
    for (const p of pulls) by.set(p.status, (by.get(p.status) ?? 0) + 1);
-   return STATUS_ORDER.filter(s => by.get(s)).map(s => ({ status: s, count: by.get(s)! }));
+   return STATUS_ORDER.flatMap(status => {
+      const count = by.get(status);
+      return count ? [{ status, count }] : [];
+   });
 }
 
 export interface Leader {
@@ -56,8 +59,9 @@ export function signoffLeaders(
          const login = s.data.user.login;
          if (login === d.user.login) continue; // self-stamps aren't review economy
          const key = `${d.repo}#${d.number}`;
-         if (!prs.has(login)) prs.set(login, new Set());
-         prs.get(login)!.add(key);
+         const signed = prs.get(login) ?? new Set<string>();
+         signed.add(key);
+         prs.set(login, signed);
       }
    };
    for (const p of pulls) add(p.data);
@@ -101,11 +105,11 @@ export function mergeTimeBySize(closed: PullData[]): MergeBySize {
       if (!sizeKnown) continue;
       const h = (Date.parse(d.merged_at) - Date.parse(d.created_at)) / 3_600_000;
       if (!(h > 0)) continue;
-      hours.get(reviewWeight(d))!.push(h);
+      hours.get(reviewWeight(d))?.push(h);
       sampled += 1;
    }
    const buckets = WEIGHT_ORDER.map(weight => {
-      const xs = hours.get(weight)!;
+      const xs = hours.get(weight) ?? [];
       return {
          weight,
          count: xs.length,
@@ -188,7 +192,11 @@ export function ageMix(pulls: DerivedPull[]): LabeledCount[] {
       { label: '7–13d', count: 0, max: 13 },
       { label: '14d+', count: 0, max: Infinity },
    ];
-   for (const p of pulls) buckets.find(b => p.ageDays <= b.max)!.count += 1;
+   for (const p of pulls) {
+      // the last bucket is unbounded, so only a non-number age finds none
+      const bucket = buckets.find(b => p.ageDays <= b.max);
+      if (bucket) bucket.count += 1;
+   }
    return buckets.map(({ label, count }) => ({ label, count }));
 }
 
@@ -204,10 +212,10 @@ export function effortMix(pulls: DerivedPull[]): EffortMix {
    const by = new Map<Weight, number>(WEIGHT_ORDER.map(w => [w, 0]));
    let estimated = 0;
    for (const p of pulls) {
-      by.set(p.weight, by.get(p.weight)! + 1);
+      by.set(p.weight, (by.get(p.weight) ?? 0) + 1);
       if (p.data.additions == null && p.data.deletions == null) estimated += 1;
    }
-   return { buckets: WEIGHT_ORDER.map(weight => ({ weight, count: by.get(weight)! })), estimated };
+   return { buckets: WEIGHT_ORDER.map(weight => ({ weight, count: by.get(weight) ?? 0 })), estimated };
 }
 
 const sec = (iso: unknown) => Date.parse(String(iso)) / 1000;
@@ -420,8 +428,9 @@ export function reciprocity(pulls: DerivedPull[], closed: PullData[]): Reciproci
       for (const s of [...d.status.allCR, ...d.status.allQA]) {
          const login = s.data.user.login;
          if (login === d.user.login) continue; // self-stamps aren't review economy
-         if (!given.has(login)) given.set(login, new Set());
-         given.get(login)!.add(key);
+         const stamped = given.get(login) ?? new Set<string>();
+         stamped.add(key);
+         given.set(login, stamped);
          received.set(d.user.login, (received.get(d.user.login) ?? 0) + 1);
       }
    };

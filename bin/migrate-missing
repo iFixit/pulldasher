@@ -8,6 +8,10 @@
  *
  *   docker run --rm --env-file .env.db pulldasher-dev:$SHA bin/migrate-missing
  *
+ * Check the table sizes first and run it at a quiet time: each ALTER copies
+ * its table and blocks writes. After the 0043-0045 bigint migrations, run
+ * bin/repair-clamped-ids (without, then with --apply).
+ *
  * Usage: bin/migrate-missing [--dry-run]
  * --dry-run names what's missing and changes nothing (non-zero if any is).
  */

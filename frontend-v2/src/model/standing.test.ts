@@ -22,8 +22,8 @@ describe('pullStanding', () => {
             pull_links: { 'org/repo#2': ['picker'] },
             plans: { picker: { status: 'parked', in_progress: false } },
          }),
-         [pr(1, ['project:picker']), pr(2), pr(3)],
-         'project:'
+         [pr(1, ['P-picker']), pr(2), pr(3)],
+         'P-'
       );
       expect([...s.parked]).toEqual([
          ['org/repo#1', 'picker'],
@@ -38,8 +38,8 @@ describe('pullStanding', () => {
             pull_links: { 'org/repo#1': ['picker'] },
             plans: { picker: { status: 'parked', in_progress: false } },
          }),
-         [pr(1, ['project:sync'])],
-         'project:'
+         [pr(1, ['P-sync'])],
+         'P-'
       );
       expect(s.parked.size).toBe(0);
    });
@@ -48,8 +48,8 @@ describe('pullStanding', () => {
       const plans = { sync: { status: 'active' as const, in_progress: true } };
       const two = pullStanding(
          standing({ plans }),
-         [pr(1, ['project:sync']), pr(2, ['project:sync'])],
-         'project:'
+         [pr(1, ['P-sync']), pr(2, ['P-sync'])],
+         'P-'
       );
       expect([...two.finishing]).toEqual([
          ['org/repo#1', { slug: 'sync', left: 2 }],
@@ -57,8 +57,8 @@ describe('pullStanding', () => {
       ]);
       const three = pullStanding(
          standing({ plans }),
-         [pr(1, ['project:sync']), pr(2, ['project:sync']), pr(3, ['project:sync'])],
-         'project:'
+         [pr(1, ['P-sync']), pr(2, ['P-sync']), pr(3, ['P-sync'])],
+         'P-'
       );
       expect(three.finishing.size).toBe(0);
    });
@@ -71,15 +71,15 @@ describe('pullStanding', () => {
                misc: { status: 'active', in_progress: true },
             },
          }),
-         [pr(1, ['project:later']), pr(2, ['project:misc'])],
-         'project:'
+         [pr(1, ['P-later']), pr(2, ['P-misc'])],
+         'P-'
       );
       expect(s.finishing.size).toBe(0);
    });
 
    it('says nothing before the standing loads, or with no projects', () => {
       const parked = { plans: { picker: { status: 'parked' as const, in_progress: false } } };
-      expect(pullStanding(null, [pr(1, ['project:picker'])], 'project:').parked.size).toBe(0);
-      expect(pullStanding(standing(parked), [pr(1, ['project:picker'])], null).parked.size).toBe(0);
+      expect(pullStanding(null, [pr(1, ['P-picker'])], 'P-').parked.size).toBe(0);
+      expect(pullStanding(standing(parked), [pr(1, ['P-picker'])], null).parked.size).toBe(0);
    });
 });

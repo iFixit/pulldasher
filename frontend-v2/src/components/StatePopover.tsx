@@ -215,7 +215,7 @@ function FactsSection({
                {d.status.last_comment_at && <> · last {ago(epoch(d.status.last_comment_at))} ago</>}
             </p>
          )}
-         {(d.assignees?.length ?? 0) > 0 && <p>assigned to {d.assignees!.join(', ')}</p>}
+         {d.assignees?.length ? <p>assigned to {d.assignees.join(', ')}</p> : null}
          {d.milestone.title && (
             <p>
                milestone <b className="font-medium text-ink">{d.milestone.title}</b>
